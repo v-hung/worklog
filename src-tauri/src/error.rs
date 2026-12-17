@@ -42,6 +42,8 @@ impl AppError {
 pub enum AppErrorCode {
     CsvReadFailed,
     CsvMissingColumns,
+    CsvImportInvalid,
+    CsvExportFailed,
     MappingInvalid,
     ConfigIoError,
     HolidayConfigInvalid,
@@ -62,6 +64,8 @@ impl AppErrorCode {
     /// SCREAMING_SNAKE_CASE aliases matching the JSON/contract representation.
     pub const CSV_READ_FAILED: Self = Self::CsvReadFailed;
     pub const CSV_MISSING_COLUMNS: Self = Self::CsvMissingColumns;
+    pub const CSV_IMPORT_INVALID: Self = Self::CsvImportInvalid;
+    pub const CSV_EXPORT_FAILED: Self = Self::CsvExportFailed;
     pub const MAPPING_INVALID: Self = Self::MappingInvalid;
     pub const CONFIG_IO_ERROR: Self = Self::ConfigIoError;
     pub const HOLIDAY_CONFIG_INVALID: Self = Self::HolidayConfigInvalid;
@@ -81,6 +85,8 @@ impl AppErrorCode {
         match self {
             Self::CsvReadFailed => "CSV_READ_FAILED",
             Self::CsvMissingColumns => "CSV_MISSING_COLUMNS",
+            Self::CsvImportInvalid => "CSV_IMPORT_INVALID",
+            Self::CsvExportFailed => "CSV_EXPORT_FAILED",
             Self::MappingInvalid => "MAPPING_INVALID",
             Self::ConfigIoError => "CONFIG_IO_ERROR",
             Self::HolidayConfigInvalid => "HOLIDAY_CONFIG_INVALID",
@@ -153,5 +159,43 @@ impl WarningCode {
 impl std::fmt::Display for WarningCode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn csv_error_codes_use_screaming_snake_case() {
+        assert_eq!(AppErrorCode::CsvImportInvalid.as_str(), "CSV_IMPORT_INVALID");
+        assert_eq!(AppErrorCode::CsvExportFailed.as_str(), "CSV_EXPORT_FAILED");
+        assert_eq!(AppErrorCode::CSV_IMPORT_INVALID, AppErrorCode::CsvImportInvalid);
+        assert_eq!(AppErrorCode::CSV_EXPORT_FAILED, AppErrorCode::CsvExportFailed);
+        assert_eq!(
+            AppErrorCode::CsvImportInvalid.to_string(),
+            "CSV_IMPORT_INVALID"
+        );
+        assert_eq!(
+            AppErrorCode::CsvExportFailed.to_string(),
+            "CSV_EXPORT_FAILED"
+        );
+
+        assert_eq!(
+            serde_json::to_string(&AppErrorCode::CsvImportInvalid).unwrap(),
+            "\"CSV_IMPORT_INVALID\""
+        );
+        assert_eq!(
+            serde_json::to_string(&AppErrorCode::CsvExportFailed).unwrap(),
+            "\"CSV_EXPORT_FAILED\""
+        );
+        assert_eq!(
+            serde_json::from_str::<AppErrorCode>("\"CSV_IMPORT_INVALID\"").unwrap(),
+            AppErrorCode::CsvImportInvalid
+        );
+        assert_eq!(
+            serde_json::from_str::<AppErrorCode>("\"CSV_EXPORT_FAILED\"").unwrap(),
+            AppErrorCode::CsvExportFailed
+        );
     }
 }

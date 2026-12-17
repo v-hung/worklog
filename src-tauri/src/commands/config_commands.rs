@@ -9,7 +9,8 @@ use crate::constants::calendar::DEFAULT_STANDARD_DAILY_HOURS;
 use crate::constants::export::DEFAULT_TEMPLATE_RESOURCE;
 use crate::error::{AppError, AppErrorCode};
 use crate::models::employee::EmployeeMapping;
-use crate::models::report::{AppDefaults, HolidayConfig, MonthlyReportConfig, ReportCalendar};
+use crate::models::holiday::HolidayConfig;
+use crate::models::report::{AppDefaults, MonthlyReportConfig, ReportCalendar};
 use crate::services::calendar::build_calendar;
 use crate::services::employee_store::{load_mappings, EMPLOYEE_MAPPINGS_FILE_NAME};
 use crate::services::holiday_store::{
@@ -87,7 +88,11 @@ pub fn get_app_defaults(app: AppHandle) -> Result<AppDefaults, AppError> {
         default_output_dir: resolve_default_output_dir(&app),
         export_date: chrono::Local::now().date_naive(),
         standard_daily_hours: DEFAULT_STANDARD_DAILY_HOURS,
-        holidays: holidays.holidays,
+        holidays: holidays
+            .holidays
+            .into_iter()
+            .map(|holiday| holiday.date)
+            .collect(),
         default_mappings_count: mappings.len() as u32,
     })
 }

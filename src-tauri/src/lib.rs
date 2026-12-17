@@ -11,12 +11,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use error::{AppError, AppErrorCode, WarningCode};
+use models::csv_transfer::{CsvExportResult, CsvRowError};
 use models::employee::EmployeeMapping;
 use models::export::ExportResult;
+use models::holiday::{Holiday, HolidayConfig};
 use models::file::{FileEntry, FileStatus, ParsedFile, RowWarning};
 use models::report::{
-    AppDefaults, EmployeePeriodSummary, HolidayConfig, MonthlyReportConfig, ReportCalendar,
-    ReportDay, ReportDayType, ReportWeek, TimeSheetDayData,
+    AppDefaults, EmployeePeriodSummary, MonthlyReportConfig, ReportCalendar, ReportDay,
+    ReportDayType, ReportWeek, TimeSheetDayData,
 };
 use models::timelog::{CategoryTotals, DailyUserSummary, IssueCategory, TimelogRow};
 use services::session_store::{SessionStore, TimelogSessionView};
@@ -42,15 +44,25 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         .commands(collect_commands![
             commands::timelog_commands::import_timelog_files,
             commands::timelog_commands::remove_timelog_file,
+            commands::timelog_commands::remove_timelog_user,
             commands::timelog_commands::clear_timelog_files,
             commands::timelog_commands::get_timelog_session,
             commands::employee_commands::list_employee_mappings,
             commands::employee_commands::save_employee_mappings,
+            commands::employee_commands::import_employee_mappings_csv,
+            commands::employee_commands::export_employee_mappings_csv,
             commands::config_commands::get_app_defaults,
             commands::config_commands::get_holiday_config,
             commands::config_commands::save_holiday_config,
             commands::config_commands::preview_report_calendar,
             commands::export_commands::export_excel_report,
+            commands::holiday_commands::list_holidays,
+            commands::holiday_commands::save_holidays,
+            commands::holiday_commands::add_holiday,
+            commands::holiday_commands::update_holiday,
+            commands::holiday_commands::delete_holiday,
+            commands::holiday_commands::import_holidays_csv,
+            commands::holiday_commands::export_holidays_csv,
         ])
         .typ::<TimelogSessionView>()
         .typ::<AppError>()
@@ -61,6 +73,9 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         .typ::<DailyUserSummary>()
         .typ::<CategoryTotals>()
         .typ::<EmployeeMapping>()
+        .typ::<Holiday>()
+        .typ::<CsvExportResult>()
+        .typ::<CsvRowError>()
         .typ::<FileEntry>()
         .typ::<FileStatus>()
         .typ::<RowWarning>()

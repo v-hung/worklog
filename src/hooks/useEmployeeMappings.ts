@@ -1,8 +1,14 @@
 import { useCallback, useState } from 'react';
+import { SETTINGS_MESSAGES } from '@/constants/settings';
 import { APP_ERROR_MESSAGES } from '@/constants/ui';
-import type { EmployeeMapping } from '@/models/generated/bindings';
-import { mapAppError } from '@/services/errorMapper';
+import type {
+  CsvExportResult,
+  EmployeeMapping,
+} from '@/models/generated/bindings';
+import { formatCsvRowErrors, mapAppError } from '@/services/errorMapper';
 import {
+  exportEmployeeMappingsCsv,
+  importEmployeeMappingsCsv,
   listEmployeeMappings,
   saveEmployeeMappings,
 } from '@/services/ipc';
@@ -20,9 +26,12 @@ export interface UseEmployeeMappingsResult {
   mappings: EmployeeMapping[];
   loading: boolean;
   saving: boolean;
+  importing: boolean;
+  exporting: boolean;
   dirty: boolean;
   error: string | null;
   fieldErrors: MappingFieldError[];
+  csvErrors: string[];
   clearError: () => void;
   loadMappings: () => Promise<void>;
   setMappings: (mappings: EmployeeMapping[]) => void;
@@ -30,6 +39,8 @@ export interface UseEmployeeMappingsResult {
   updateMapping: (index: number, mapping: EmployeeMapping) => void;
   removeMapping: (index: number) => void;
   saveMappings: () => Promise<boolean>;
+  importMappingsCsv: (path: string) => Promise<boolean>;
+  exportMappingsCsv: (path: string) => Promise<CsvExportResult | undefined>;
 }
 
 /**
@@ -50,30 +61,30 @@ export function validateMappingsClient(
       errors.push({
         index,
         field: 'shortName',
-        reason: 'Tên viết tắt không được để trống.',
+        reason: SETTINGS_MESSAGES.validation.shortNameRequired,
       });
     } else {
       if (Array.from(shortName).length > MAX_SHORT_NAME_LENGTH) {
         errors.push({
           index,
           field: 'shortName',
-          reason: `Tên viết tắt vượt quá ${MAX_SHORT_NAME_LENGTH} ký tự cho phép của tên sheet.`,
+          reason: SETTINGS_MESSAGES.validation.shortNameTooLong(
+            MAX_SHORT_NAME_LENGTH,
+          ),
         });
       }
       if (INVALID_SHEET_CHARS.test(shortName)) {
         errors.push({
           index,
           field: 'shortName',
-          reason:
-            'Tên viết tắt chứa ký tự không hợp lệ cho tên sheet (\\ / ? * [ ] :).',
+          reason: SETTINGS_MESSAGES.validation.shortNameForbiddenChars,
         });
       }
       if (shortName.startsWith("'") || shortName.endsWith("'")) {
         errors.push({
           index,
           field: 'shortName',
-          reason:
-            'Tên viết tắt không được bắt đầu hoặc kết thúc bằng dấu nháy đơn.',
+          reason: SETTINGS_MESSAGES.validation.shortNameQuotes,
         });
       }
       const key = shortName.toLowerCase();
@@ -82,7 +93,7 @@ export function validateMappingsClient(
         errors.push({
           index,
           field: 'shortName',
-          reason: `Tên viết tắt bị trùng với bản ghi ${firstIndex + 1} (không phân biệt hoa thường).`,
+          reason: SETTINGS_MESSAGES.validation.shortNameDuplicate(firstIndex),
         });
       } else {
         seenShortNames.set(key, index);
@@ -93,7 +104,7 @@ export function validateMappingsClient(
       errors.push({
         index,
         field: 'fullName',
-        reason: 'Tên thật không được để trống.',
+        reason: SETTINGS_MESSAGES.validation.fullNameRequired,
       });
     }
   });
@@ -128,9 +139,12 @@ export function useEmployeeMappings(): UseEmployeeMappingsResult {
   const [mappings, setMappingState] = useState<EmployeeMapping[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<MappingFieldError[]>([]);
+  const [csvErrors, setCsvErrors] = useState<string[]>([]);
 
   const clearError = useCallback(() => {
     setError(null);
@@ -143,6 +157,7 @@ export function useEmployeeMappings(): UseEmployeeMappingsResult {
       const list = await listEmployeeMappings();
       setMappingState(list);
       setFieldErrors([]);
+      setCsvErrors([]);
       setDirty(false);
     } catch (caught) {
       const mapped = mapAppError(caught);
@@ -156,12 +171,14 @@ export function useEmployeeMappings(): UseEmployeeMappingsResult {
     setMappingState(next);
     setDirty(true);
     setFieldErrors([]);
+    setCsvErrors([]);
   }, []);
 
   const addMapping = useCallback((mapping: EmployeeMapping): void => {
     setMappingState((current) => [...current, mapping]);
     setDirty(true);
     setFieldErrors([]);
+    setCsvErrors([]);
   }, []);
 
   const updateMapping = useCallback(
@@ -197,6 +214,7 @@ export function useEmployeeMappings(): UseEmployeeMappingsResult {
     try {
       const saved = await saveEmployeeMappings(mappings);
       setMappingState(saved);
+      setCsvErrors([]);
       setDirty(false);
       return true;
     } catch (caught) {
@@ -211,13 +229,59 @@ export function useEmployeeMappings(): UseEmployeeMappingsResult {
     }
   }, [mappings]);
 
+  const importMappingsCsv = useCallback(
+    async (path: string): Promise<boolean> => {
+      setImporting(true);
+      setError(null);
+      setFieldErrors([]);
+      setCsvErrors([]);
+      try {
+        const imported = await importEmployeeMappingsCsv(path);
+        setMappingState(imported);
+        setDirty(false);
+        return true;
+      } catch (caught) {
+        const mapped = mapAppError(caught);
+        setError(mapped.message);
+        if (mapped.code === 'CSV_IMPORT_INVALID') {
+          setCsvErrors(formatCsvRowErrors(mapped.details));
+        }
+        return false;
+      } finally {
+        setImporting(false);
+      }
+    },
+    [],
+  );
+
+  const exportMappingsCsv = useCallback(
+    async (path: string): Promise<CsvExportResult | undefined> => {
+      setExporting(true);
+      setError(null);
+      setCsvErrors([]);
+      try {
+        return await exportEmployeeMappingsCsv(path, mappings);
+      } catch (caught) {
+        const mapped = mapAppError(caught);
+        setError(mapped.message);
+        return undefined;
+      } finally {
+        setExporting(false);
+      }
+    },
+    [mappings],
+  );
+
   return {
     mappings,
     loading,
     saving,
+    importing,
+    exporting,
     dirty,
     error,
     fieldErrors,
+    csvErrors,
     clearError,
     loadMappings,
     setMappings,
@@ -225,5 +289,7 @@ export function useEmployeeMappings(): UseEmployeeMappingsResult {
     updateMapping,
     removeMapping,
     saveMappings,
+    importMappingsCsv,
+    exportMappingsCsv,
   };
 }

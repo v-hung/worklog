@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   APP_ERROR_MESSAGES,
   APP_TITLE,
+  CSV_ROW_ERROR_FORMATS,
   FILE_STATUS_LABELS,
   UI_MESSAGES,
   WARNING_MESSAGES,
@@ -12,14 +13,19 @@ import {
   APP_ROUTES,
   DEFAULT_ROUTE,
   DEFAULT_ROUTE_PATH,
+  LEGACY_REDIRECTS,
+  SETTINGS_TABS,
   getRouteLabel,
   getRoutePath,
+  getSettingsTabPath,
   isUiTabId,
 } from '@/constants/routes';
 
 const EXPECTED_APP_ERROR_CODES = [
   'CSV_READ_FAILED',
   'CSV_MISSING_COLUMNS',
+  'CSV_IMPORT_INVALID',
+  'CSV_EXPORT_FAILED',
   'MAPPING_INVALID',
   'CONFIG_IO_ERROR',
   'HOLIDAY_CONFIG_INVALID',
@@ -77,7 +83,10 @@ function collectTypeScriptFiles(directory: string): string[] {
     if (entry.isDirectory()) {
       return collectTypeScriptFiles(fullPath);
     }
-    return entry.isFile() && entry.name.endsWith('.ts') ? [fullPath] : [];
+    return entry.isFile() &&
+      (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx'))
+      ? [fullPath]
+      : [];
   });
 }
 
@@ -128,6 +137,22 @@ describe('frontend constants/ui', () => {
     }
   });
 
+  it('defines Vietnamese messages for the new CSV transfer error codes', () => {
+    expect(APP_ERROR_MESSAGES.CSV_IMPORT_INVALID.trim().length).toBeGreaterThan(0);
+    expect(APP_ERROR_MESSAGES.CSV_EXPORT_FAILED.trim().length).toBeGreaterThan(0);
+    expect(APP_ERROR_MESSAGES.CSV_IMPORT_INVALID).toContain('CSV');
+    expect(APP_ERROR_MESSAGES.CSV_EXPORT_FAILED).toContain('CSV');
+  });
+
+  it('provides line/column error display templates for CSV import details', () => {
+    expect(CSV_ROW_ERROR_FORMATS.withColumn).toContain('{line}');
+    expect(CSV_ROW_ERROR_FORMATS.withColumn).toContain('{column}');
+    expect(CSV_ROW_ERROR_FORMATS.withColumn).toContain('{reason}');
+    expect(CSV_ROW_ERROR_FORMATS.withoutColumn).toContain('{line}');
+    expect(CSV_ROW_ERROR_FORMATS.withoutColumn).toContain('{reason}');
+    expect(CSV_ROW_ERROR_FORMATS.fileLevel).toContain('{reason}');
+  });
+
   it('provides labels for every FileStatus and non-empty shared UI text', () => {
     expect(Object.keys(FILE_STATUS_LABELS).sort()).toEqual(
       [...EXPECTED_FILE_STATUSES].sort(),
@@ -144,14 +169,44 @@ describe('frontend constants/ui', () => {
       );
     }
   });
+
+  it('provides non-empty Timelog labels and messages in src/constants/timelog.ts', async () => {
+    const timelogModule: Record<string, unknown> = await import(
+      '@/constants/timelog'
+    );
+    const collected: Array<{ path: string; value: string }> = [];
+    const visit = (value: unknown, path: string, depth: number): void => {
+      if (typeof value === 'string') {
+        collected.push({ path, value });
+        return;
+      }
+      if (Array.isArray(value)) {
+        value.forEach((item, index) => visit(item, `${path}[${index}]`, depth + 1));
+        return;
+      }
+      if (value && typeof value === 'object' && depth < 3) {
+        for (const [key, nested] of Object.entries(value)) {
+          visit(nested, `${path}.${key}`, depth + 1);
+        }
+      }
+    };
+    for (const [key, value] of Object.entries(timelogModule)) {
+      visit(value, key, 0);
+    }
+    expect(collected.length).toBeGreaterThan(0);
+    for (const { path: keyPath, value } of collected) {
+      expect(value.trim().length, `empty Timelog constant ${keyPath}`).toBeGreaterThan(
+        0,
+      );
+    }
+  });
 });
 
 describe('frontend constants/routes', () => {
-  it('defines the three valid, unique UI tabs with matching labels', () => {
+  it('defines the two valid, unique UI tabs with matching labels', () => {
     expect(APP_ROUTES.map((route) => route.id)).toEqual([
       'timelog',
-      'employees',
-      'export',
+      'settings',
     ]);
     expect(new Set(APP_ROUTES.map((route) => route.id)).size).toBe(
       APP_ROUTES.length,
@@ -167,19 +222,19 @@ describe('frontend constants/routes', () => {
     expect(isUiTabId(DEFAULT_ROUTE)).toBe(true);
     expect(isUiTabId('')).toBe(false);
     expect(isUiTabId('unknown')).toBe(false);
+    expect(isUiTabId('employees')).toBe(false);
+    expect(isUiTabId('export')).toBe(false);
     expect(isUiTabId('timelog ')).toBe(false);
   });
 
-  it('defines unique hash route paths and helpers for every route', () => {
+  it('defines unique hash route paths, Settings tabs and legacy redirects', () => {
     expect(APP_ROUTES.map((route) => route.id)).toEqual([
       'timelog',
-      'employees',
-      'export',
+      'settings',
     ]);
     expect(APP_ROUTES.map((route) => route.path)).toEqual([
       '/timelog',
-      '/employees',
-      '/export',
+      '/settings',
     ]);
     expect(new Set(APP_ROUTES.map((route) => route.path)).size).toBe(
       APP_ROUTES.length,
@@ -190,6 +245,21 @@ describe('frontend constants/routes', () => {
     }
     expect(DEFAULT_ROUTE_PATH).toBe('/timelog');
     expect(DEFAULT_ROUTE).toBe('timelog');
+
+    expect(SETTINGS_TABS.map((tab) => tab.id)).toEqual([
+      'mapping',
+      'holidays',
+    ]);
+    expect(SETTINGS_TABS.map((tab) => tab.path)).toEqual([
+      '/settings/mapping',
+      '/settings/holidays',
+    ]);
+    expect(getSettingsTabPath('mapping')).toBe('/settings/mapping');
+    expect(getSettingsTabPath('holidays')).toBe('/settings/holidays');
+    expect(LEGACY_REDIRECTS).toEqual({
+      '/employees': '/settings/mapping',
+      '/export': '/timelog',
+    });
   });
 });
 
@@ -219,6 +289,46 @@ describe('frontend constants guard', () => {
       expect(
         excelCoordinatePattern.test(content),
         `${relativePath} must not contain Excel cell/range coordinates`,
+      ).toBe(false);
+    }
+  });
+
+  it('keeps business sheet names, CSV headers, export file names and inline styles out of source files outside constants', () => {
+    const sourceRoot = path.resolve(process.cwd(), 'src');
+    const sourceFiles = collectTypeScriptFiles(sourceRoot).filter((filePath) => {
+      const relativePath = path.relative(sourceRoot, filePath);
+      return (
+        !relativePath.startsWith('constants' + path.sep) &&
+        !relativePath.startsWith(path.join('models', 'generated') + path.sep)
+      );
+    });
+    expect(sourceFiles.length).toBeGreaterThan(0);
+
+    const forbiddenFragments = [
+      '実績稼働時間',
+      '集計_Dashboard',
+      'TimeSheet_',
+      'short_name,full_name,role',
+      'date,name',
+      'employee_mappings.csv',
+      'holidays.csv',
+      'YYYYMMDD',
+      '%Y%m%d',
+      '実績稼働時間管理表_製造第二課',
+    ] as const;
+
+    for (const filePath of sourceFiles) {
+      const relativePath = path.relative(sourceRoot, filePath);
+      const content = readFileSync(filePath, 'utf8');
+      for (const fragment of forbiddenFragments) {
+        expect(
+          content.includes(fragment),
+          `${relativePath} must not hardcode business literal: ${fragment}`,
+        ).toBe(false);
+      }
+      expect(
+        /style=\{\{/.test(content),
+        `${relativePath} must not use inline style objects`,
       ).toBe(false);
     }
   });

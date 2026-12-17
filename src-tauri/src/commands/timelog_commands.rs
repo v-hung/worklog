@@ -33,6 +33,16 @@ pub fn remove_timelog_file(
     session.remove_file(&file_id)
 }
 
+/// Remove one personnel from the current session without touching files or settings.
+#[tauri::command]
+pub fn remove_timelog_user(
+    state: State<'_, AppState>,
+    user: String,
+) -> Result<TimelogSessionView, AppError> {
+    let mut session = state.session.lock().map_err(|_| lock_error())?;
+    Ok(session.remove_user(&user))
+}
+
 /// Clear all files from the session.
 #[tauri::command]
 pub fn clear_timelog_files(state: State<'_, AppState>) -> Result<TimelogSessionView, AppError> {

@@ -25,19 +25,10 @@ pub struct MonthlyReportConfig {
     pub month: u8,
     pub period_start: NaiveDate,
     pub period_end: NaiveDate,
-    pub standard_days: u32,
     pub standard_daily_hours: f64,
     pub holidays: Vec<NaiveDate>,
     pub output_dir: String,
     pub template_path: Option<String>,
-    pub export_date: NaiveDate,
-}
-
-/// Persisted list of effective holiday dates.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct HolidayConfig {
-    pub holidays: Vec<NaiveDate>,
 }
 
 /// Day classification inside the report calendar.
@@ -133,30 +124,33 @@ mod tests {
             month: 11,
             period_start: date(2026, 11, 2),
             period_end: date(2026, 12, 15),
-            standard_days: 30,
             standard_daily_hours: 8.0,
             holidays: vec![date(2026, 11, 3), date(2026, 11, 23)],
             output_dir: "D:/worklog/output".to_string(),
             template_path: Some("D:/templates/template.xlsx".to_string()),
-            export_date: date(2026, 12, 17),
         }
     }
 
     #[test]
-    fn monthly_report_config_round_trips_with_iso_dates() {
+    fn monthly_report_config_round_trips_with_iso_dates_and_no_legacy_fields() {
         let config = sample_monthly_report_config();
         let value = serde_json::to_value(&config).unwrap();
 
-        assert_eq!(value["year"], json!(2026));
-        assert_eq!(value["month"], json!(11));
-        assert_eq!(value["periodStart"], json!("2026-11-02"));
-        assert_eq!(value["periodEnd"], json!("2026-12-15"));
-        assert_eq!(value["standardDays"], json!(30));
-        assert_eq!(value["standardDailyHours"], json!(8.0));
-        assert_eq!(value["holidays"], json!(["2026-11-03", "2026-11-23"]));
-        assert_eq!(value["outputDir"], json!("D:/worklog/output"));
-        assert_eq!(value["templatePath"], json!("D:/templates/template.xlsx"));
-        assert_eq!(value["exportDate"], json!("2026-12-17"));
+        assert_eq!(
+            value,
+            json!({
+                "year": 2026,
+                "month": 11,
+                "periodStart": "2026-11-02",
+                "periodEnd": "2026-12-15",
+                "standardDailyHours": 8.0,
+                "holidays": ["2026-11-03", "2026-11-23"],
+                "outputDir": "D:/worklog/output",
+                "templatePath": "D:/templates/template.xlsx",
+            })
+        );
+        assert!(value.get("standardDays").is_none());
+        assert!(value.get("exportDate").is_none());
 
         let parsed: MonthlyReportConfig = serde_json::from_value(value).unwrap();
         assert_eq!(parsed, config);
@@ -180,15 +174,29 @@ mod tests {
     }
 
     #[test]
-    fn holiday_config_and_report_day_type_round_trip() {
-        let holiday_config = HolidayConfig {
+    fn app_defaults_keeps_export_date_only_as_ui_hint() {
+        let defaults = AppDefaults {
+            template_path: "D:/templates/template.xlsx".to_string(),
+            default_output_dir: "D:/worklog/output".to_string(),
+            export_date: date(2026, 12, 17),
+            standard_daily_hours: 8.0,
             holidays: vec![date(2026, 11, 3), date(2026, 11, 23)],
+            default_mappings_count: 3,
         };
-        let value = serde_json::to_value(&holiday_config).unwrap();
-        assert_eq!(value, json!({ "holidays": ["2026-11-03", "2026-11-23"] }));
-        let parsed: HolidayConfig = serde_json::from_value(value).unwrap();
-        assert_eq!(parsed, holiday_config);
+        let value = serde_json::to_value(&defaults).unwrap();
+        assert_eq!(value["exportDate"], json!("2026-12-17"));
+        assert_eq!(value["templatePath"], json!("D:/templates/template.xlsx"));
+        assert_eq!(value["defaultOutputDir"], json!("D:/worklog/output"));
+        assert_eq!(value["standardDailyHours"], json!(8.0));
+        assert_eq!(value["holidays"], json!(["2026-11-03", "2026-11-23"]));
+        assert_eq!(value["defaultMappingsCount"], json!(3));
 
+        let parsed: AppDefaults = serde_json::from_value(value).unwrap();
+        assert_eq!(parsed, defaults);
+    }
+
+    #[test]
+    fn report_day_type_round_trips_with_screaming_snake_case() {
         for (day_type, expected) in [
             (ReportDayType::Workday, "\"WORKDAY\""),
             (ReportDayType::Holiday, "\"HOLIDAY\""),

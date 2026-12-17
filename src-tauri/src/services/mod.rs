@@ -9,3 +9,4 @@ pub mod employee_store;
 pub mod holiday_store;
 pub mod output_naming;
 pub mod session_store;
+pub mod settings_csv;

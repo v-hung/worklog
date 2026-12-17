@@ -235,12 +235,16 @@ pub fn write_timesheet(
         TIMESHEET_TOTAL_LABEL,
     );
     for (column_letter, formula) in timesheet_total_sum_formulas(total_row) {
-        set_formula(
-            &mut sheet,
-            column_index(column_letter),
-            total_row,
-            &formula,
-        );
+        if day_offset == 0 {
+            set_number(&mut sheet, column_index(column_letter), total_row, 0.0);
+        } else {
+            set_formula(
+                &mut sheet,
+                column_index(column_letter),
+                total_row,
+                &formula,
+            );
+        }
     }
     let total_comment_merge =
         TIMESHEET_TOTAL_COMMENT_MERGE.replace("{t}", &total_row.to_string());

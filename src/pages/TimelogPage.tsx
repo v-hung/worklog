@@ -1,15 +1,18 @@
-import { useState } from 'react';
-import { AlertCircle, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { EmptyState } from '@/components/common/EmptyState';
 import { ErrorBanner } from '@/components/common/ErrorBanner';
-import { CsvDropzone } from '@/components/files/CsvDropzone';
 import { FileWarningList } from '@/components/files/FileWarningList';
 import { ImportedFileList } from '@/components/files/ImportedFileList';
+import { ExportResultPanel } from '@/components/report/ExportResultPanel';
 import { DailySummaryTable } from '@/components/timelog/DailySummaryTable';
-import { Button } from '@/components/ui/button';
+import { PersonnelCarousel } from '@/components/timelog/PersonnelCarousel';
+import { TimelogToolbar } from '@/components/timelog/TimelogToolbar';
+import { TIMELOG_MESSAGES } from '@/constants/timelog';
 import { UI_MESSAGES } from '@/constants/ui';
 import { useTimelogSession } from '@/context/TimelogSessionContext';
+import { useReportConfig } from '@/hooks/useReportConfig';
 import type { FileEntry } from '@/models/generated/bindings';
 
 export default function TimelogPage() {
@@ -22,8 +25,26 @@ export default function TimelogPage() {
     clearError,
     importPaths,
     removeFile,
+    removeUser,
     clearFiles,
+    dateRange,
+    selectedUser,
+    setDateRange,
+    setSelectedUser,
   } = useTimelogSession();
+
+  const {
+    result,
+    exporting,
+    error: reportError,
+    clearError: clearReportError,
+    loadDefaults,
+    exportReport,
+  } = useReportConfig();
+
+  useEffect(() => {
+    void loadDefaults();
+  }, [loadDefaults]);
 
   const [pendingRemoval, setPendingRemoval] = useState<FileEntry | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -41,33 +62,43 @@ export default function TimelogPage() {
     void clearFiles();
   };
 
+  const hasPersonnel = summaries.length > 0;
+
   return (
     <section className="page-section" aria-labelledby="timelog-page-title">
-      <header className="page-header">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id="timelog-page-title" className="page-title">
           {UI_MESSAGES.timelogPageTitle}
         </h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <CsvDropzone onImportPaths={importPaths} disabled={loading} />
-          {files.length > 0 ? (
-            <Button
-              variant="destructive"
-              onClick={() => setConfirmClear(true)}
-              disabled={loading}
-            >
-              <Trash2 />
-              {UI_MESSAGES.clearFilesAll}
-            </Button>
-          ) : null}
-        </div>
+        <p className="text-sm text-muted-foreground">
+          {TIMELOG_MESSAGES.pageDescription}
+        </p>
       </header>
 
+      <TimelogToolbar
+        files={files}
+        hasPersonnel={hasPersonnel}
+        dateRange={dateRange}
+        loading={loading}
+        exporting={exporting}
+        onImportPaths={importPaths}
+        onDateRangeChange={setDateRange}
+        onExport={exportReport}
+      />
+
       {error ? <ErrorBanner message={error} onDismiss={clearError} /> : null}
+      {reportError ? (
+        <ErrorBanner message={reportError} onDismiss={clearReportError} />
+      ) : null}
+
       {loading ? (
-        <p className="status-row" role="status">
-          <AlertCircle className="size-4 animate-pulse" />
+        <div
+          className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2 text-sm text-muted-foreground"
+          role="status"
+        >
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
           {UI_MESSAGES.loading}
-        </p>
+        </div>
       ) : null}
 
       {files.length === 0 ? (
@@ -80,19 +111,33 @@ export default function TimelogPage() {
           <ImportedFileList
             files={files}
             onRemove={setPendingRemoval}
+            onRequestClearAll={() => setConfirmClear(true)}
             disabled={loading}
           />
           <FileWarningList warnings={warnings} />
-          <DailySummaryTable summaries={summaries} />
+          <PersonnelCarousel
+            summaries={summaries}
+            selectedUser={selectedUser}
+            onSelectUser={setSelectedUser}
+            onRemoveUser={removeUser}
+            disabled={loading}
+          />
+          <DailySummaryTable
+            summaries={summaries}
+            selectedUser={selectedUser}
+            dateRange={dateRange}
+          />
         </>
       )}
+
+      {result ? <ExportResultPanel result={result} /> : null}
 
       <ConfirmDialog
         open={pendingRemoval !== null}
         title={UI_MESSAGES.removeFileTitle}
         message={
           pendingRemoval
-            ? `Bạn có chắc chắn muốn xóa tệp ${pendingRemoval.fileName} khỏi phiên làm việc?`
+            ? TIMELOG_MESSAGES.removeFileMessage(pendingRemoval.fileName)
             : ''
         }
         confirmLabel={UI_MESSAGES.removeFileConfirm}

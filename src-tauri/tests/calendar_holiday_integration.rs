@@ -2,7 +2,9 @@
 
 use chrono::NaiveDate;
 use worklog_lib::constants::calendar::DEFAULT_STANDARD_DAILY_HOURS;
+use worklog_lib::constants::holidays::{HOLIDAY_CONFIG_VERSION, LEGACY_HOLIDAY_NAME};
 use worklog_lib::error::AppErrorCode;
+use worklog_lib::models::holiday::{Holiday, HolidayConfig};
 use worklog_lib::models::report::{MonthlyReportConfig, ReportDayType};
 use worklog_lib::models::timelog::DailyUserSummary;
 use worklog_lib::services::calendar::{
@@ -14,18 +16,34 @@ fn date(year: i32, month: u32, day: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(year, month, day).unwrap()
 }
 
-fn config(holidays: Vec<NaiveDate>, daily_hours: f64) -> MonthlyReportConfig {
+/// Build the canonical v2 holiday config as persisted by Settings.
+fn holiday_config(dates: &[NaiveDate]) -> HolidayConfig {
+    HolidayConfig {
+        version: HOLIDAY_CONFIG_VERSION,
+        holidays: dates
+            .iter()
+            .map(|day| Holiday {
+                date: *day,
+                name: LEGACY_HOLIDAY_NAME.to_string(),
+            })
+            .collect(),
+    }
+}
+
+fn config(holiday_config: &HolidayConfig, daily_hours: f64) -> MonthlyReportConfig {
     MonthlyReportConfig {
         year: 2026,
         month: 12,
         period_start: date(2026, 12, 14),
         period_end: date(2026, 12, 20),
-        standard_days: 5,
         standard_daily_hours: daily_hours,
-        holidays,
+        holidays: holiday_config
+            .holidays
+            .iter()
+            .map(|holiday| holiday.date)
+            .collect(),
         output_dir: "C:/tmp/out".to_string(),
         template_path: None,
-        export_date: date(2026, 12, 17),
     }
 }
 
@@ -44,7 +62,7 @@ fn summary(user: &str, day: NaiveDate, main: f64, support: f64, waiting: f64, ov
 
 #[test]
 fn full_week_calendar_with_holiday_and_leave_hours() {
-    let calendar = build_calendar(&config(vec![date(2026, 12, 16)], 8.0)).unwrap();
+    let calendar = build_calendar(&config(&holiday_config(&[date(2026, 12, 16)]), 8.0)).unwrap();
     assert_eq!(calendar.weeks.len(), 1);
     assert_eq!(calendar.weeks[0].index, 1);
     assert_eq!(calendar.weeks[0].start, date(2026, 12, 14));
@@ -94,7 +112,7 @@ fn full_week_calendar_with_holiday_and_leave_hours() {
 #[test]
 fn holidays_outside_period_are_ignored_and_formats_match_contract() {
     let calendar = build_calendar(&config(
-        vec![date(2026, 12, 1), date(2026, 12, 19), date(2026, 12, 15)],
+        &holiday_config(&[date(2026, 12, 1), date(2026, 12, 19), date(2026, 12, 15)]),
         8.0,
     ))
     .unwrap();
@@ -106,7 +124,7 @@ fn holidays_outside_period_are_ignored_and_formats_match_contract() {
     );
     assert_eq!(format_team_size(8), "8名");
 
-    let mut overlapping = config(vec![], DEFAULT_STANDARD_DAILY_HOURS);
+    let mut overlapping = config(&holiday_config(&[]), DEFAULT_STANDARD_DAILY_HOURS);
     overlapping.period_start = date(2026, 12, 21);
     let error = build_calendar(&overlapping).unwrap_err();
     assert_eq!(error.code, AppErrorCode::INVALID_REPORT_CONFIG);
@@ -117,4 +135,30 @@ fn holidays_outside_period_are_ignored_and_formats_match_contract() {
     overlapping.month = 12;
     let month = build_calendar(&overlapping).unwrap();
     assert!(month.working_days >= 20);
+}
+
+#[test]
+fn working_days_exclude_weekday_holidays_and_ignore_weekend_holiday_subtraction() {
+    let calendar = build_calendar(&config(
+        &holiday_config(&[
+            date(2026, 12, 15),
+            date(2026, 12, 15),
+            date(2026, 12, 19),
+            date(2026, 12, 20),
+        ]),
+        8.0,
+    ))
+    .unwrap();
+    assert_eq!(calendar.working_days, 4);
+    assert_eq!(calendar.holiday_days, 1);
+
+    let all_holidays: Vec<NaiveDate> = (14..=18).map(|day| date(2026, 12, day)).collect();
+    let closed = build_calendar(&config(&holiday_config(&all_holidays), 8.0)).unwrap();
+    assert_eq!(closed.working_days, 0);
+    assert_eq!(closed.holiday_days, 5);
+    assert!(closed
+        .weeks
+        .iter()
+        .flat_map(|week| week.days.iter())
+        .all(|day| day.is_holiday));
 }

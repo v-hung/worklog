@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Inbox } from 'lucide-react';
 import {
   Table,
   TableBody,
@@ -35,9 +36,9 @@ export function DataTable<T>({
   className,
 }: DataTableProps<T>) {
   return (
-    <div className={cn('rounded-lg border bg-card', className)}>
+    <div className={cn('rounded-xl border bg-card shadow-xs', className)}>
       <Table aria-label={ariaLabel}>
-        <TableHeader>
+        <TableHeader className="sticky top-0 z-10 bg-muted">
           <TableRow>
             {columns.map((column) => (
               <TableHead key={column.key} scope="col" className={column.className}>
@@ -51,9 +52,15 @@ export function DataTable<T>({
             <TableRow>
               <TableCell
                 colSpan={Math.max(columns.length, 1)}
-                className="h-24 text-center text-muted-foreground"
+                className="h-28 text-center text-muted-foreground"
               >
-                {emptyMessage}
+                <span
+                  className="inline-flex flex-col items-center gap-1.5"
+                  role="status"
+                >
+                  <Inbox className="size-5" aria-hidden="true" />
+                  <span>{emptyMessage}</span>
+                </span>
               </TableCell>
             </TableRow>
           ) : (

@@ -10,6 +10,8 @@ export const commands = {
 	importTimelogFiles: (paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<TimelogSessionView_Serialize>("import_timelog_files", { paths }, options),
 	/** Remove one file from the session and recompute the summaries. */
 	removeTimelogFile: (fileId: string, options?: InvokeOptions) => __TAURI_INVOKE<TimelogSessionView_Serialize>("remove_timelog_file", { fileId }, options),
+	/** Remove one personnel from the current session without touching files or settings. */
+	removeTimelogUser: (user: string, options?: InvokeOptions) => __TAURI_INVOKE<TimelogSessionView_Serialize>("remove_timelog_user", { user }, options),
 	/** Clear all files from the session. */
 	clearTimelogFiles: (options?: InvokeOptions) => __TAURI_INVOKE<TimelogSessionView_Serialize>("clear_timelog_files", undefined, options),
 	/** Read the current session snapshot. */
@@ -18,6 +20,10 @@ export const commands = {
 	listEmployeeMappings: (options?: InvokeOptions) => __TAURI_INVOKE<EmployeeMapping[]>("list_employee_mappings", undefined, options),
 	/** Validate and persist the employee mappings, returning the normalized list. */
 	saveEmployeeMappings: (mappings: EmployeeMapping[], options?: InvokeOptions) => __TAURI_INVOKE<EmployeeMapping[]>("save_employee_mappings", { mappings }, options),
+	/** Import mappings from CSV, atomically replace the store and return the list. */
+	importEmployeeMappingsCsv: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<EmployeeMapping[]>("import_employee_mappings_csv", { path }, options),
+	/** Validate and export the given mappings to CSV without overwriting. */
+	exportEmployeeMappingsCsv: (path: string, mappings: EmployeeMapping[], options?: InvokeOptions) => __TAURI_INVOKE<CsvExportResult>("export_employee_mappings_csv", { path, mappings }, options),
 	/** Return default values for the export page on first open. */
 	getAppDefaults: (options?: InvokeOptions) => __TAURI_INVOKE<AppDefaults>("get_app_defaults", undefined, options),
 	/** Read the persisted holiday configuration. */
@@ -28,6 +34,20 @@ export const commands = {
 	previewReportCalendar: (config: MonthlyReportConfig_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ReportCalendar>("preview_report_calendar", { config }, options),
 	/** Export the Excel report for the current timelog session. */
 	exportExcelReport: (config: MonthlyReportConfig_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ExportResult_Serialize>("export_excel_report", { config }, options),
+	/** Read the normalized v2 holiday configuration. */
+	listHolidays: (options?: InvokeOptions) => __TAURI_INVOKE<HolidayConfig>("list_holidays", undefined, options),
+	/** Validate and persist the whole holiday configuration atomically. */
+	saveHolidays: (config: HolidayConfig, options?: InvokeOptions) => __TAURI_INVOKE<HolidayConfig>("save_holidays", { config }, options),
+	/** Add one holiday entry and persist atomically. */
+	addHoliday: (holiday: Holiday, options?: InvokeOptions) => __TAURI_INVOKE<HolidayConfig>("add_holiday", { holiday }, options),
+	/** Update the entry identified by `original_date` and persist atomically. */
+	updateHoliday: (originalDate: string, holiday: Holiday, options?: InvokeOptions) => __TAURI_INVOKE<HolidayConfig>("update_holiday", { originalDate, holiday }, options),
+	/** Delete the entry for `date` and persist atomically. */
+	deleteHoliday: (date: string, options?: InvokeOptions) => __TAURI_INVOKE<HolidayConfig>("delete_holiday", { date }, options),
+	/** Import holidays from CSV and atomically replace the persisted store. */
+	importHolidaysCsv: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<HolidayConfig>("import_holidays_csv", { path }, options),
+	/** Export the given holidays to CSV without overwriting an existing file. */
+	exportHolidaysCsv: (path: string, holidays: Holiday[], options?: InvokeOptions) => __TAURI_INVOKE<CsvExportResult>("export_holidays_csv", { path, holidays }, options),
 };
 
 /** Built-in Tauri events */
@@ -81,7 +101,7 @@ export type AppDefaults = {
 export type AppError = AppError_Serialize | AppError_Deserialize;
 
 /**  Typed error codes returned through `AppError.code`. */
-export type AppErrorCode = "CSV_READ_FAILED" | "CSV_MISSING_COLUMNS" | "MAPPING_INVALID" | "CONFIG_IO_ERROR" | "HOLIDAY_CONFIG_INVALID" | "INVALID_REPORT_CONFIG" | "TEMPLATE_NOT_FOUND" | "TEMPLATE_INVALID" | "NO_EMPLOYEES_IN_PERIOD" | "OUTPUT_DIR_NOT_WRITABLE" | "OUTPUT_WRITE_FAILED" | "FORMULA_UNSUPPORTED" | "RECALCULATION_FAILED" | "SHEET_NAME_INVALID" | "FILE_NOT_FOUND" | "INTERNAL_ERROR";
+export type AppErrorCode = "CSV_READ_FAILED" | "CSV_MISSING_COLUMNS" | "CSV_IMPORT_INVALID" | "CSV_EXPORT_FAILED" | "MAPPING_INVALID" | "CONFIG_IO_ERROR" | "HOLIDAY_CONFIG_INVALID" | "INVALID_REPORT_CONFIG" | "TEMPLATE_NOT_FOUND" | "TEMPLATE_INVALID" | "NO_EMPLOYEES_IN_PERIOD" | "OUTPUT_DIR_NOT_WRITABLE" | "OUTPUT_WRITE_FAILED" | "FORMULA_UNSUPPORTED" | "RECALCULATION_FAILED" | "SHEET_NAME_INVALID" | "FILE_NOT_FOUND" | "INTERNAL_ERROR";
 
 /**  Business error returned by Tauri commands as `Result<T, AppError>`. */
 export type AppError_Deserialize = {
@@ -104,6 +124,46 @@ export type CategoryTotals = {
 	waiting: number,
 	overtime: number,
 	total: number,
+};
+
+/**  Result of a successful CSV export (mapping or holidays). */
+export type CsvExportResult = {
+	path: string,
+	fileName: string,
+};
+
+/**
+ *  One problem discovered while importing a settings CSV file.
+ * 
+ *  `line` is 1-based and counts the header line; `line == 0` denotes a
+ *  file-level error (for example invalid encoding or an unreadable file).
+ */
+export type CsvRowError = CsvRowError_Serialize | CsvRowError_Deserialize;
+
+/**
+ *  One problem discovered while importing a settings CSV file.
+ * 
+ *  `line` is 1-based and counts the header line; `line == 0` denotes a
+ *  file-level error (for example invalid encoding or an unreadable file).
+ */
+export type CsvRowError_Deserialize = {
+	line: number,
+	column?: string | null,
+	field?: string | null,
+	reason: string,
+};
+
+/**
+ *  One problem discovered while importing a settings CSV file.
+ * 
+ *  `line` is 1-based and counts the header line; `line == 0` denotes a
+ *  file-level error (for example invalid encoding or an unreadable file).
+ */
+export type CsvRowError_Serialize = {
+	line: number,
+	column?: string,
+	field?: string,
+	reason: string,
 };
 
 /**  Aggregated hours and comments for one `(user, date)` key. */
@@ -174,9 +234,24 @@ export type FileEntry = {
 /**  Load status of an imported CSV file. */
 export type FileStatus = "OK" | "WITH_WARNINGS" | "FAILED";
 
-/**  Persisted list of effective holiday dates. */
+/**  One holiday entry: an ISO date (`YYYY-MM-DD` JSON) and its display name. */
+export type Holiday = {
+	date: string,
+	name: string,
+};
+
+/**
+ *  Persisted holiday configuration, canonical schema v2.
+ * 
+ *  Serialization always emits `{ "version": 2, "holidays": [{ date, name }] }`.
+ *  Deserialization accepts both the canonical v2 shape and the legacy v1
+ *  dates-only shape (`{ "holidays": ["YYYY-MM-DD", ...] }`), mapping legacy
+ *  dates to `Holiday { date, name: LEGACY_HOLIDAY_NAME }`, sorting by date and
+ *  de-duplicating legacy dates (keeping the first entry).
+ */
 export type HolidayConfig = {
-	holidays: string[],
+	version: number,
+	holidays: Holiday[],
 };
 
 /**  Classification of a timelog row based on the Japanese label after the task code. */
@@ -191,12 +266,10 @@ export type MonthlyReportConfig_Deserialize = {
 	month: number,
 	periodStart: string,
 	periodEnd: string,
-	standardDays: number,
 	standardDailyHours: number,
 	holidays: string[],
 	outputDir: string,
 	templatePath?: string | null,
-	exportDate: string,
 };
 
 /**  Configuration for one monthly report export. */
@@ -205,12 +278,10 @@ export type MonthlyReportConfig_Serialize = {
 	month: number,
 	periodStart: string,
 	periodEnd: string,
-	standardDays: number,
 	standardDailyHours: number,
 	holidays: string[],
 	outputDir: string,
 	templatePath: string | null,
-	exportDate: string,
 };
 
 /**  Internal parse result for one CSV file. */

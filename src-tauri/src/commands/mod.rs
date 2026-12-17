@@ -3,6 +3,7 @@
 pub mod config_commands;
 pub mod employee_commands;
 pub mod export_commands;
+pub mod holiday_commands;
 pub mod timelog_commands;
 
 use std::path::PathBuf;

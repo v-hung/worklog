@@ -5,6 +5,7 @@ import {
   getTimelogSession,
   importTimelogFiles,
   removeTimelogFile,
+  removeTimelogUser,
 } from '@/services/ipc';
 import { useTauriCommand } from '@/hooks/useTauriCommand';
 
@@ -23,6 +24,7 @@ export interface UseTimelogFilesResult {
   clearError: () => void;
   importPaths: (paths: string[]) => Promise<void>;
   removeFile: (fileId: string) => Promise<void>;
+  removeUser: (user: string) => Promise<void>;
   clearFiles: () => Promise<void>;
   refreshSession: () => Promise<void>;
 }
@@ -53,6 +55,16 @@ export function useTimelogFiles(): UseTimelogFilesResult {
     [execute],
   );
 
+  const removeUser = useCallback(
+    async (user: string): Promise<void> => {
+      const result = await execute(() => removeTimelogUser(user));
+      if (result) {
+        setView(result);
+      }
+    },
+    [execute],
+  );
+
   const clearFiles = useCallback(async (): Promise<void> => {
     const result = await execute(() => clearTimelogFiles());
     if (result) {
@@ -76,6 +88,7 @@ export function useTimelogFiles(): UseTimelogFilesResult {
     clearError,
     importPaths,
     removeFile,
+    removeUser,
     clearFiles,
     refreshSession,
   };

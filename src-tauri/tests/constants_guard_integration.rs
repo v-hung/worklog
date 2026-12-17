@@ -8,8 +8,12 @@ use std::path::{Path, PathBuf};
 
 const FORBIDDEN_STRINGS: &[&str] = &[
     "実績稼働時間",
+    "実績稼働時間管理表_製造第二課",
     "集計_Dashboard",
     "TimeSheet_",
+    "resources/templates",
+    "YYYYMMDD",
+    "%Y%m%d",
     "主業務",
     "サポート作業",
     "作業待ち",
@@ -17,6 +21,11 @@ const FORBIDDEN_STRINGS: &[&str] = &[
     "要警戒",
     "要注意",
     "健全",
+    "short_name,full_name,role",
+    "date,name",
+    "employee_mappings.csv",
+    "holidays.csv",
+    "Ngày lễ",
 ];
 
 fn collect_rust_files(directory: &Path, out: &mut Vec<PathBuf>) {
@@ -82,6 +91,72 @@ fn services_and_excel_do_not_hardcode_business_strings() {
     assert!(
         violations.is_empty(),
         "business strings must be defined only in constants/:\n{}",
+        violations.join("\n")
+    );
+}
+
+fn looks_like_fixed_cell_ref(value: &str) -> bool {
+    let trimmed = value.trim().trim_matches('$');
+    let prefix_len = trimmed
+        .chars()
+        .take_while(|ch| ch.is_ascii_alphabetic())
+        .count();
+    prefix_len > 0
+        && prefix_len < trimmed.chars().count()
+        && trimmed
+            .chars()
+            .skip(prefix_len)
+            .all(|ch| ch.is_ascii_digit())
+}
+
+/// Detect literal fixed `SUM(A1:A9)` style ranges in source text.
+fn contains_fixed_sum_range(line: &str) -> bool {
+    let upper = line.to_ascii_uppercase();
+    let mut search_from = 0;
+    while let Some(relative) = upper[search_from..].find("SUM(") {
+        let start = search_from + relative + 4;
+        let Some(relative_end) = upper[start..].find(')') else {
+            break;
+        };
+        let end = start + relative_end;
+        let inner = &line[start..end];
+        if let Some((range_start, range_end)) = inner.split_once(':') {
+            if looks_like_fixed_cell_ref(range_start) && looks_like_fixed_cell_ref(range_end) {
+                return true;
+            }
+        }
+        search_from = end + 1;
+    }
+    false
+}
+
+#[test]
+fn formulas_do_not_use_fixed_sum_ranges_outside_constants() {
+    let source_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    for directory in ["services", "excel", "commands"] {
+        collect_rust_files(&source_root.join(directory), &mut files);
+    }
+    assert!(!files.is_empty());
+
+    let mut violations = Vec::new();
+    for file in &files {
+        let source = fs::read_to_string(file)
+            .unwrap_or_else(|err| panic!("cannot read {}: {err}", file.display()));
+        for (line_number, line) in production_lines(&source) {
+            if contains_fixed_sum_range(line) {
+                violations.push(format!(
+                    "{}:{line_number} contains a fixed SUM range: {}",
+                    file.display(),
+                    line.trim()
+                ));
+            }
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "formula SUM ranges must be built dynamically from constants/:\n{}",
         violations.join("\n")
     );
 }

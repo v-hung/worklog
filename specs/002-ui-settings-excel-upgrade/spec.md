@@ -24,9 +24,9 @@ Spec này là spec thay đổi, bổ sung và thay thế một phần `specs/001
 | **FR-011** | Trang giao diện riêng để xem, thêm, sửa, xóa và lưu map nhân sự | Mapping nhân sự được quản lý trong tab "Mapping nhân sự" của trang Settings (US2), có thêm/sửa/xóa inline, Save, Export/Import CSV |
 | **FR-014** | Chọn tháng/năm trên trang xuất báo cáo riêng; ghi đè khoảng ngày, số ngày chuẩn, ngày lễ trước khi xuất | Trang Timelog tích hợp chọn khoảng ngày "từ ngày đến ngày" và nút Export; không còn trang xuất riêng (US1). Ngày nghỉ lễ được cấu hình trong Settings; số ngày chuẩn/H5 được tính lại theo kỳ (US2, US4) |
 | **FR-016** | Công thức dòng tổng cộng TimeSheet dùng dải từ hàng ngày đầu tiên đến hàng ngày cuối cùng thực tế | Công thức tổng hợp trong template/workbook xuất dùng dạng tổng từ dòng dữ liệu đầu tiên đến dòng ngay trên dòng hiện tại, ví dụ dòng tổng `N` dùng `=SUM(D6:D{N-1})`, tự cập nhật khi thêm/bớt dòng, không còn range cố định kiểu `=SUM(D6:D28)` (US4) |
-| **FR-017** | `H5` sheet `実績稼働時間` hiển thị số ngày chuẩn tháng/kỳ, mặc định là số ngày của kỳ/tháng và có thể ghi đè | `H5` sheet `実績稼働時間` được tính lại đúng tổng số ngày làm việc thật của kỳ (loại cuối tuần và ngày lễ theo cấu hình), không dùng số ngày cố định của tháng (US4) |
+| **FR-017** | `H5` sheet `実績稼働時間` hiển thị số ngày chuẩn tháng/kỳ, mặc định là số ngày của kỳ/tháng và có thể ghi đè | `H5` sheet `実績稼働時間` luôn được tính tự động đúng tổng số ngày làm việc thật của kỳ (loại cuối tuần và ngày lễ theo cấu hình, không còn ghi đè thủ công), không dùng số ngày cố định của tháng (US4) |
 | **FR-019** | Công thức tổng hợp trong template/dashboard/count được sửa dùng phạm vi động | Công thức tổng hợp trong template/workbook xuất dùng dạng từ dòng dữ liệu đầu tiên đến dòng ngay trên dòng hiện tại, tự cập nhật khi thêm/bớt dòng (US4) |
-| **FR-021** | Tên file xuất dạng `実績稼働時間管理表_製造第二課-[ngày tháng].xlsx` | Tên file xuất dùng khoảng ngày của kỳ: `実績稼働時間管理表_製造第二課-<từ ngày>-<đến ngày>.xlsx`; vẫn thêm hậu tố `(1)`, `(2)`... nếu trùng (US4) |
+| **FR-021** | Tên file xuất dạng `実績稼働時間管理表_製造第二課-[ngày tháng].xlsx` | Tên file xuất dùng khoảng ngày của kỳ dạng `YYYYMMDD`: `実績稼働時間管理表_製造第二課-<YYYYMMDD bắt đầu>-<YYYYMMDD kết thúc>.xlsx`; vẫn thêm hậu tố `(1)`, `(2)`... trước `.xlsx` nếu trùng (US4) |
 
 ### Yêu cầu của 001 vẫn giữ hiệu lực
 
@@ -38,6 +38,16 @@ Các yêu cầu còn lại của 001 vẫn có hiệu lực đầy đủ, bao g�
 - **Không ghi đè file cũ**: nếu tên đích tồn tại (kể cả đã có `(1)` hoặc nhiều dấu chấm), tự thêm hậu tố `(1)`, `(2)`... trước phần mở rộng.
 - **Recalc công thức** trước khi lưu và không để lỗi công thức/tham chiếu.
 - **Test bắt buộc** theo Hiến pháp cho tính toán, tổng hợp, xuất Excel, quy tắc hậu tố tên file, dải công thức tổng hợp, tên file theo khoảng ngày, giá trị `H5`, và export/import CSV (hợp lệ, thay thế toàn bộ, lỗi giữ nguyên dữ liệu cũ). Mọi test dự án phải chạy và pass trước khi hoàn tất phase.
+
+## Clarifications
+
+### Session 2026-12-17
+
+- Q: Ô H5 của sheet 実績稼働時間 có nên luôn được tính tự động bằng số ngày làm việc thực tế của kỳ (Thứ 2–Thứ 6 trừ ngày lễ) và bỏ hẳn khả năng ghi đè số ngày chuẩn, trong khi công thức D9 vẫn giữ `=$H$5*$C$5-<giờ nghỉ>`? → A: Luôn tự tính, bỏ ghi đè — `H5` = số ngày Thứ 2–Thứ 6 trong kỳ trừ ngày lễ theo Settings; bỏ hoàn toàn ô ghi đè số ngày chuẩn; giữ nguyên công thức `D9 = $H$5*$C$5 - <giờ nghỉ>`.
+- Q: Tên file xuất nên dùng định dạng ngày nào cho `<từ ngày>`–`<đến ngày>`, và có luôn lấy đúng ngày bắt đầu/kết thúc hiệu lực của kỳ đã chọn (kể cả khi người dùng đổi khoảng ngày)? → A: `YYYYMMDD` và dùng đúng ngày bắt đầu/kết thúc hiệu lực của kỳ đã chọn (kể cả khi người dùng đổi khoảng ngày).
+- Q: Khi tên file đã tồn tại, hậu tố `(1)`, `(2)`... vẫn đặt ngay trước `.xlsx` (ví dụ `...-20261102-20261215(1).xlsx`) đúng không? → A: Có — hậu tố `(n)` đặt ngay trước `.xlsx`, không bao giờ ghi đè file cũ.
+- Q: Khi người dùng xác nhận xóa một nhân sự trên dải tab Timelog, hành vi đúng nên là gì đối với dữ liệu phiên, mapping nhân sự, file CSV và lần nạp lại sau? → A: Loại khỏi phiên hiện tại — sau xác nhận, nhân sự bị loại khỏi dữ liệu tổng hợp/bảng/export của phiên hiện tại; không sửa mapping trong Settings và không xóa file CSV gốc trên đĩa; không cần undo; nạp lại CSV hoặc phiên mới thì người đó xuất hiện lại nếu CSV còn dữ liệu.
+- Q: Cấu trúc cột CSV chuẩn cho Mapping nhân sự và Ngày nghỉ lễ, định dạng ngày, và quy tắc trùng `short_name`/dòng trống nên chốt như thế nào? → A: Header cố định `short_name,full_name,role` (Mapping) và `date,name` (Ngày lễ); ngày `YYYY-MM-DD`; `short_name`/`full_name`/`date`/`name` bắt buộc, `role` được rỗng; cấm trùng `short_name` (không phân biệt hoa thường) và trùng `date`; bỏ qua dòng trống hoàn toàn; mọi lỗi khác từ chối toàn bộ file (atomic).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -77,11 +87,11 @@ Người dùng mở trang Settings có sidebar menu bên trái và nội dung b�
 3. **Given** tab "Mapping nhân sự" đang mở, **When** người dùng thêm một dòng mới với tên viết tắt, tên thật, role và nhấn Save, **Then** dòng mới được thêm trực tiếp trong danh sách (inline, không popup, không page mới), được lưu bền vững và vẫn còn sau khi khởi động lại ứng dụng.
 4. **Given** đang có dòng trong Mapping nhân sự, **When** người dùng sửa inline một trường rồi nhấn Save, **Then** thay đổi được lưu bền vững; khi xóa một dòng, ứng dụng yêu cầu xác nhận trước khi xóa và chỉ lưu sau khi Save.
 5. **Given** dữ liệu Mapping nhân sự không hợp lệ (tên viết tắt/tên thật rỗng, tên viết tắt trùng), **When** người dùng nhấn Save, **Then** ứng dụng báo lỗi rõ ràng tại vị trí phù hợp và không lưu dữ liệu không hợp lệ.
-6. **Given** tab "Mapping nhân sự" đang mở, **When** người dùng Export CSV, **Then** ứng dụng tạo tệp CSV mã hóa UTF-8 có BOM, có header, chứa đủ các cột để import lại round-trip đúng danh sách; nếu tệp đích đã tồn tại thì không ghi đè trái quy tắc an toàn tệp.
+6. **Given** tab "Mapping nhân sự" đang mở, **When** người dùng Export CSV, **Then** ứng dụng tạo tệp CSV mã hóa UTF-8 có BOM, có header cố định `short_name,full_name,role`, chứa đủ các cột để import lại round-trip đúng danh sách; nếu tệp đích đã tồn tại thì không ghi đè trái quy tắc an toàn tệp.
 7. **Given** tab "Mapping nhân sự" đang mở, **When** người dùng Import CSV hợp lệ, **Then** toàn bộ danh sách hiện tại được thay thế bằng nội dung tệp (không merge từng phần), người dùng được thông báo kết quả và có thể Save để lưu bền vững.
 8. **Given** đang có danh sách Mapping nhân sự hợp lệ, **When** người dùng Import CSV lỗi (sai header/cột bắt buộc, thiếu dữ liệu bắt buộc, trùng tên viết tắt, định dạng không hợp lệ...), **Then** hệ thống báo lỗi rõ ràng (chỉ rõ lỗi ở dòng/cột nào nếu xác định được) và **giữ nguyên toàn bộ dữ liệu hiện có**, không có trạng thái ghi dở/thay thế một phần.
 9. **Given** tab "Ngày nghỉ lễ" đang mở, **When** người dùng thêm/sửa/xóa inline một ngày nghỉ (ngày + tên/mô tả) rồi Save, **Then** thay đổi được lưu bền vững và áp dụng cho việc xác định ngày làm việc thực tế khi xuất báo cáo; thao tác xóa yêu cầu xác nhận.
-10. **Given** tab "Ngày nghỉ lễ" đang mở, **When** người dùng Export CSV rồi Import CSV hợp lệ, **Then** tệp CSV là UTF-8 có BOM, có header, round-trip đúng; khi Import CSV lỗi thì báo lỗi rõ ràng và giữ nguyên danh sách ngày nghỉ hiện có.
+10. **Given** tab "Ngày nghỉ lễ" đang mở, **When** người dùng Export CSV rồi Import CSV hợp lệ, **Then** tệp CSV là UTF-8 có BOM, có header cố định `date,name`, round-trip đúng; khi Import CSV lỗi thì báo lỗi rõ ràng và giữ nguyên danh sách ngày nghỉ hiện có.
 11. **Given** người dùng đang có dữ liệu phiên trên Timelog (file đã nạp, khoảng ngày đã chọn), **When** chuyển sang Settings rồi quay lại Timelog, **Then** trạng thái phiên vẫn được giữ nguyên.
 
 ---
@@ -117,8 +127,8 @@ Khi xuất báo cáo, công thức tổng hợp trong template/workbook xuất d
 
 1. **Given** workbook xuất đã có dòng tổng hợp, **When** kiểm tra công thức tổng hợp của dòng tổng (hoặc ô tổng) ở dòng `N`, **Then** công thức dùng dải từ dòng dữ liệu đầu tiên (ví dụ hàng 6) đến dòng ngay trên dòng hiện tại (`N-1`), ví dụ `=SUM(D6:D{N-1})`, và không còn dải cố định kiểu `=SUM(D6:D28)`.
 2. **Given** workbook có công thức tổng dạng `=SUM(D6:D{N-1})`, **When** chèn thêm một hoặc nhiều dòng dữ liệu hợp lệ phía trên dòng tổng và tính lại, **Then** công thức và dải tổng tự cập nhật bao gồm các dòng dữ liệu mới, giá trị tổng đúng, không cần sửa thủ công.
-3. **Given** người dùng chọn kỳ báo cáo trong khoảng ngày `<từ ngày>`–`<đến ngày>`, **When** xuất báo cáo, **Then** tên file có dạng `実績稼働時間管理表_製造第二課-<từ ngày>-<đến ngày>.xlsx` (dùng khoảng ngày của kỳ, không dùng ngày hiện tại) và đúng định dạng ngày đã chốt trong Open Questions/Clarify.
-4. **Given** đã tồn tại file tên `実績稼働時間管理表_製造第二課-<từ ngày>-<đến ngày>.xlsx`, **When** xuất báo cáo lần nữa cùng kỳ, **Then** file mới có hậu tố `(1)` (hoặc số tiếp theo chưa tồn tại) trước `.xlsx` và file cũ không bị thay đổi; nếu đã có `(1)` thì tạo `(2)`...
+3. **Given** người dùng chọn kỳ báo cáo trong khoảng ngày `<từ ngày>`–`<đến ngày>`, **When** xuất báo cáo, **Then** tên file có dạng `実績稼働時間管理表_製造第二課-<YYYYMMDD bắt đầu>-<YYYYMMDD kết thúc>.xlsx` (dùng đúng ngày bắt đầu/kết thúc hiệu lực của kỳ đã chọn, kể cả khi người dùng đổi khoảng ngày, không dùng ngày hiện tại).
+4. **Given** đã tồn tại file tên `実績稼働時間管理表_製造第二課-<YYYYMMDD bắt đầu>-<YYYYMMDD kết thúc>.xlsx`, **When** xuất báo cáo lần nữa cùng kỳ, **Then** file mới có hậu tố `(1)` (hoặc số tiếp theo chưa tồn tại) trước `.xlsx` và file cũ không bị thay đổi; nếu đã có `(1)` thì tạo `(2)`...
 5. **Given** kỳ báo cáo có cuối tuần và các ngày lễ đã cấu hình trong Settings rơi vào ngày làm việc, **When** xuất báo cáo, **Then** ô `H5` sheet `実績稼働時間` bằng đúng tổng số ngày làm việc thật của kỳ (tổng số ngày trong kỳ trừ Thứ 7, Chủ nhật và các ngày lễ theo cấu hình, không dùng số ngày cố định của tháng).
 6. **Given** kỳ báo cáo không có ngày lễ hoặc chỉ có ngày lễ rơi vào cuối tuần, **When** xuất báo cáo, **Then** `H5` chỉ loại trừ cuối tuần (không trừ trùng ngày lễ rơi vào cuối tuần).
 7. **Given** chuẩn bị xuất báo cáo, **When** quá trình xuất hoàn tất, **Then** file template gốc `実績稼働時間管理表_製造第二課.xlsx` không bị thay đổi (không bị ghi đè), toàn bộ công thức trong workbook xuất đã được tính lại và không có lỗi công thức/tham chiếu.
@@ -132,20 +142,20 @@ Khi xuất báo cáo, công thức tổng hợp trong template/workbook xuất d
 - Xóa file CSV trong khi đang xem một nhân sự: nếu nhân sự đang chọn không còn dữ liệu, chọn nhân sự còn lại đầu tiên hoặc hiển thị trạng thái rỗng của bảng.
 - Carousel có 1 nhân sự, vài nhân sự, hoặc rất nhiều nhân sự (ví dụ 30+): không vỡ layout, không tràn trang, tab đang chọn vẫn nhìn thấy/truy cập được.
 - Kéo ngang carousel bằng chuột, touchpad, cảm ứng hoặc bàn phím: không kích hoạt xóa; click/chọn tab không bị nhầm với kéo.
-- Xóa nhân sự khỏi dải tab: cần xác nhận; sau xác nhận, hành vi cụ thể với mapping, dữ liệu CSV/file và bảng đang hiển thị được ghi rõ tại Open Questions (Clarify).
+- Xóa nhân sự khỏi dải tab: cần xác nhận; sau xác nhận, nhân sự bị loại khỏi dữ liệu tổng hợp/bảng/export của phiên hiện tại, không sửa mapping trong Settings, không xóa file CSV gốc, không cần undo; nhân sự xuất hiện lại khi nạp lại CSV hoặc mở phiên mới nếu CSV còn dữ liệu.
 - Xóa nhân sự cuối cùng: dải tab và bảng chuyển trạng thái rỗng; Export xử lý theo quy tắc không có nhân sự trong kỳ.
 - Khoảng ngày không hợp lệ (từ ngày sau đến ngày, bỏ trống, ngày không tồn tại): chặn Export và báo lỗi rõ ràng; khoảng ngày rất ngắn (1 ngày) hoặc dài nhiều tháng vẫn xử lý đúng.
 - Kỳ báo cáo bắt đầu/kết thúc giữa tuần, có cuối tuần ở đầu/cuối kỳ, có ngày lễ trùng cuối tuần, có nhiều ngày lễ liên tiếp, hoặc toàn bộ kỳ là ngày nghỉ: `H5` phản ánh đúng số ngày làm việc (có thể bằng 0 nếu mọi ngày đều nghỉ) và không trừ âm.
-- Ngày lễ trong Settings trùng ngày nhau, thiếu ngày, sai định dạng ngày, thiếu tên/mô tả (nếu bắt buộc), ngày không hợp lệ: validate rõ ràng.
-- Mapping nhân sự có tên viết tắt trùng, tên viết tắt/tên thật rỗng, role rỗng (nếu cho phép), ký tự không hợp lệ cho tên sheet Excel: validate rõ ràng.
-- Import CSV mapping/ngày lễ: file rỗng, sai header, thiếu cột bắt buộc, thừa/thiếu cột, sai encoding, BOM, dấu phẩy/ngoặc kép/xuống dòng trong ô, có dòng lỗi giữa file, trùng lặp, dữ liệu sai định dạng — toàn bộ file bị từ chối, dữ liệu cũ giữ nguyên, thông báo lỗi rõ ràng.
+- Ngày lễ trong Settings trùng ngày, thiếu ngày, sai định dạng ngày (khác `YYYY-MM-DD`), thiếu tên/mô tả, ngày không hợp lệ: validate rõ ràng và không lưu/không áp dụng dữ liệu lỗi.
+- Mapping nhân sự có `short_name` trùng (không phân biệt hoa thường), `short_name`/`full_name` rỗng, `role` rỗng (được phép), ký tự không hợp lệ cho tên sheet Excel: validate rõ ràng; chỉ `role` được phép rỗng.
+- Import CSV mapping/ngày lễ: file rỗng, sai header, thiếu cột bắt buộc, thừa/thiếu cột, sai encoding, BOM, dấu phẩy/ngoặc kép/xuống dòng trong ô, có dòng lỗi giữa file, trùng `short_name`/`date`, dữ liệu sai định dạng — toàn bộ file bị từ chối, dữ liệu cũ giữ nguyên, thông báo lỗi rõ ràng; dòng trống hoàn toàn được bỏ qua (không phải lỗi).
 - Import CSV thay thế toàn bộ: danh sách cũ bị thay bằng nội dung mới sau khi validate; nếu người dùng chưa Save và rời trang/đóng ứng dụng, cần xác định rõ hành vi (Open Questions/Clarify).
 - Export CSV khi file đích đã tồn tại: áp dụng quy tắc không ghi đè/hậu tố `(1)`, `(2)`...
 - Thao tác xóa (file, nhân sự trên carousel, dòng mapping, dòng ngày nghỉ): luôn có nút rõ ràng + xác nhận; hủy xác nhận không thay đổi dữ liệu.
 - Xuất Excel khi chưa chọn khoảng ngày, chưa có file CSV, chưa có nhân sự trong kỳ, template thiếu/hỏng, thư mục đích không ghi được: báo lỗi rõ ràng, không tạo file hỏng, không ghi đè.
 - Workbook xuất có số dòng nhân sự khác template, chèn thêm dòng vào giữa hoặc cuối vùng dữ liệu, xóa bớt dòng: công thức tổng dạng `SUM(dòng đầu:dòng trên dòng hiện tại)` vẫn đúng sau recalc.
-- Tên file xuất có ký tự đặc biệt từ định dạng ngày (nếu có), nhiều dấu chấm, đã tồn tại bản `(1)`, xuất nhiều lần trong cùng ngày/kỳ: không ghi đè, hậu tố tăng dần.
-- `H5` khi có ghi đè thủ công hoặc khi cấu hình ngày lễ thay đổi sau khi mở ứng dụng: xử lý theo quyết định tại Open Questions/Clarify; mặc định spec ưu tiên tính lại theo kỳ + cấu hình ngày lễ.
+- Tên file xuất dùng định dạng ngày `YYYYMMDD` (không dấu phân cách); nhiều dấu chấm, đã tồn tại bản `(1)`, xuất nhiều lần trong cùng ngày/kỳ: không ghi đè, hậu tố `(1)`, `(2)`... tăng dần ngay trước `.xlsx`.
+- `H5` khi cấu hình ngày lễ thay đổi sau khi mở ứng dụng: luôn tính lại theo kỳ + cấu hình ngày lễ hiện hành tại thời điểm xuất; không có ghi đè thủ công số ngày chuẩn.
 - Không có kết nối mạng hoặc đường dẫn tệp chứa tiếng Nhật/tiếng Việt/ký tự Unicode: ứng dụng vẫn xử lý đúng.
 
 ## Requirements *(mandatory)*
@@ -160,22 +170,22 @@ Khi xuất báo cáo, công thức tổng hợp trong template/workbook xuất d
 - **FR-004**: Bảng dữ liệu timelog MUST luôn hiển thị dạng table trên trang Timelog (không bị ẩn sau trang/bước điều hướng riêng), kể cả khi đang chọn nhân sự khác.
 - **FR-005**: Phía trên bảng MUST có dải tab nhân sự dạng carousel kéo ngang mượt mà; khi có nhiều nhân sự, dải tab MUST cuộn/ẩn gọn trong khu vực của nó và MUST NOT làm vỡ layout hoặc tràn trang.
 - **FR-006**: Chọn một tab nhân sự MUST đánh dấu tab đang chọn và cập nhật bảng bên dưới hiển thị đúng dữ liệu của nhân sự đó; nếu nhân sự đang chọn không còn xuất hiện, ứng dụng MUST chọn tab hợp lệ còn lại hoặc hiển thị trạng thái rỗng rõ ràng.
-- **FR-007**: Người dùng MUST có thể xóa nhân sự ngay tại dải tab thông qua nút xóa rõ ràng (có nhãn/accessible name) và bước xác nhận trước khi xóa; ứng dụng MUST NOT dùng cử chỉ vuốt/kéo hoặc swipe-to-delete để xóa nhân sự, và kéo carousel MUST NOT kích hoạt xóa.
+- **FR-007**: Người dùng MUST có thể xóa nhân sự ngay tại dải tab thông qua nút xóa rõ ràng (có nhãn/accessible name) và bước xác nhận trước khi xóa; sau khi xác nhận, nhân sự MUST bị loại khỏi dữ liệu tổng hợp, bảng và báo cáo export của phiên hiện tại nhưng MUST NOT sửa mapping nhân sự trong Settings và MUST NOT xóa file CSV gốc trên đĩa; không cần cơ chế undo; khi nạp lại CSV hoặc mở phiên mới, nhân sự đó MUST xuất hiện lại nếu CSV còn dữ liệu. Ứng dụng MUST NOT dùng cử chỉ vuốt/kéo hoặc swipe-to-delete để xóa nhân sự, và kéo carousel MUST NOT kích hoạt xóa.
 - **FR-008**: Nút Export MUST dùng đúng khoảng ngày `từ ngày`–`đến ngày` người dùng đã chọn; khoảng ngày không hợp lệ MUST được chặn với thông báo lỗi rõ ràng; xuất báo cáo MUST tuân thủ quy tắc không ghi đè file cũ.
 - **FR-009**: Khi chuyển giữa Timelog và Settings, danh sách file CSV đã nạp, khoảng ngày đã chọn và dữ liệu tổng hợp phiên làm việc MUST được giữ nguyên.
 
 #### B. Trang Settings (US2)
 
 - **FR-010**: Ứng dụng MUST có một trang Settings riêng với sidebar menu bên trái và nội dung bên phải; hiện tại MUST có 2 mục/tab: "Mapping nhân sự" và "Ngày nghỉ lễ".
-- **FR-011**: Điều hướng cũ tới trang Nhân sự MUST được chuyển hướng hợp lý tới Settings (tab Mapping nhân sự); điều hướng cũ tới trang Xuất báo cáo MUST được chuyển hướng hợp lý tới Timelog; ứng dụng MUST NOT hiển thị trang Nhân sự hoặc trang Xuất báo cáo riêng.
+- **FR-011**: Điều hướng cũ tới trang Nhân sự (`/employees`) MUST được chuyển hướng hợp lý tới Settings tại tab Mapping nhân sự; điều hướng cũ tới trang Xuất báo cáo (`/export`) MUST được chuyển hướng hợp lý tới Timelog (`/timelog`); ứng dụng MUST NOT hiển thị trang Nhân sự hoặc trang Xuất báo cáo riêng.
 - **FR-012**: Tab "Mapping nhân sự" MUST hiển thị danh sách các dòng gồm tên viết tắt, tên thật và role; người dùng MUST thêm, sửa, xóa nhanh ngay trên trang dưới dạng inline (không popup, không mở page mới).
-- **FR-013**: Tab "Mapping nhân sự" MUST có nút Save để lưu toàn bộ thay đổi vào cấu hình bền vững; khi lưu MUST validate tên viết tắt và tên thật không rỗng, tên viết tắt không trùng và báo lỗi rõ ràng, không lưu dữ liệu không hợp lệ.
-- **FR-014**: Tab "Mapping nhân sự" MUST hỗ trợ Export CSV và Import CSV; Import CSV MUST thay thế toàn bộ danh sách hiện tại (không merge từng phần); tệp CSV xuất MUST mã hóa UTF-8 có BOM, có header, cấu trúc cột tương thích với import để round-trip.
+- **FR-013**: Tab "Mapping nhân sự" MUST có nút Save để lưu toàn bộ thay đổi vào cấu hình bền vững; khi lưu MUST validate `short_name` và `full_name` không rỗng, `short_name` không trùng (không phân biệt hoa thường) và báo lỗi rõ ràng, không lưu dữ liệu không hợp lệ; `role` được phép rỗng.
+- **FR-014**: Tab "Mapping nhân sự" MUST hỗ trợ Export CSV và Import CSV; Import CSV MUST thay thế toàn bộ danh sách hiện tại (không merge từng phần); tệp CSV xuất MUST mã hóa UTF-8 có BOM, có header cố định `short_name,full_name,role` và cấu trúc cột tương thích với import để round-trip. Import MUST yêu cầu đúng các cột/header `short_name,full_name,role`; `short_name`/`full_name` bắt buộc, `role` được rỗng; cấm trùng `short_name` (không phân biệt hoa thường); bỏ qua dòng trống hoàn toàn.
 - **FR-015**: Thao tác xóa một dòng Mapping nhân sự MUST dùng nút xóa tường minh và qua bước xác nhận trước khi xóa khỏi danh sách làm việc.
 - **FR-016**: Tab "Ngày nghỉ lễ" MUST hiển thị danh sách ngày nghỉ gồm ngày + tên/mô tả; người dùng MUST thêm, sửa, xóa nhanh ngay trên trang dưới dạng inline (không popup, không mở page mới) và MUST có nút Save để lưu bền vững.
-- **FR-017**: Tab "Ngày nghỉ lễ" MUST hỗ trợ Export CSV và Import CSV với cùng quy chuẩn UTF-8 có BOM, có header, cấu trúc cột tương thích round-trip; Import CSV MUST thay thế toàn bộ danh sách hiện tại.
+- **FR-017**: Tab "Ngày nghỉ lễ" MUST hỗ trợ Export CSV và Import CSV với cùng quy chuẩn UTF-8 có BOM, có header cố định `date,name`, cấu trúc cột tương thích round-trip; Import CSV MUST thay thế toàn bộ danh sách hiện tại. Ngày MUST theo định dạng `YYYY-MM-DD`; `date` và `name` bắt buộc; cấm trùng `date`; bỏ qua dòng trống hoàn toàn.
 - **FR-018**: Thao tác xóa một dòng Ngày nghỉ lễ MUST dùng nút xóa tường minh và qua bước xác nhận trước khi xóa khỏi danh sách làm việc.
-- **FR-019**: Import CSV cho cả Mapping nhân sự và Ngày nghỉ lễ MUST validate toàn bộ tệp trước khi áp dụng (header/cột bắt buộc, giá trị bắt buộc, định dạng ngày nếu có, giá trị hợp lệ, trùng lặp) và MUST atomic: nếu có bất kỳ lỗi nào, hệ thống MUST báo lỗi rõ ràng (nêu lỗi ở dòng/cột khi xác định được) và MUST giữ nguyên toàn bộ dữ liệu hiện có, không thay thế một phần.
+- **FR-019**: Import CSV cho cả Mapping nhân sự và Ngày nghỉ lễ MUST validate toàn bộ tệp trước khi áp dụng (header/cột bắt buộc theo schema `short_name,full_name,role` hoặc `date,name`, giá trị bắt buộc, định dạng ngày `YYYY-MM-DD`, giá trị hợp lệ, trùng `short_name` không phân biệt hoa thường hoặc trùng `date`; bỏ qua dòng trống hoàn toàn) và MUST atomic: nếu có bất kỳ lỗi nào, hệ thống MUST báo lỗi rõ ràng (nêu lỗi ở dòng/cột khi xác định được) và MUST giữ nguyên toàn bộ dữ liệu hiện có, không thay thế một phần.
 - **FR-020**: Danh sách ngày nghỉ lễ đã lưu trong Settings MUST được đọc khi xác định số ngày làm việc thực tế của kỳ báo cáo và khi xuất báo cáo.
 - **FR-021**: Trang Settings MUST cho phép nhìn tổng quan nhanh danh sách mapping và ngày nghỉ lễ, thêm/sửa/xóa nhanh với ít thao tác; mọi hành động Save/Import/Export phải có phản hồi thành công/thất bại rõ ràng.
 
@@ -189,8 +199,8 @@ Khi xuất báo cáo, công thức tổng hợp trong template/workbook xuất d
 #### D. Sửa xuất Excel (US4)
 
 - **FR-026**: Công thức tổng hợp trong template/workbook xuất MUST dùng dạng tổng từ dòng dữ liệu đầu tiên đến dòng ngay trên dòng hiện tại (ví dụ dòng tổng `N` dùng `=SUM(D6:D{N-1})`), MUST tự cập nhật đúng khi thêm/bớt dòng và MUST NOT còn range cố định kiểu `=SUM(D6:D28)`.
-- **FR-027**: Tên file xuất MUST đổi từ ngày hiện tại sang khoảng ngày của kỳ theo dạng `実績稼働時間管理表_製造第二課-<từ ngày>-<đến ngày>.xlsx`; nếu file đã tồn tại, MUST tự động thêm hậu tố `(1)`, `(2)`, `(3)`... trước phần mở rộng để không bao giờ ghi đè file cũ.
-- **FR-028**: Ô `H5` sheet `実績稼働時間` MUST được tính lại đúng tổng số ngày làm việc thật của kỳ (loại Thứ 7, Chủ nhật và ngày lễ theo cấu hình), MUST NOT dùng số ngày cố định của tháng; công thức/kết quả phải khớp với lịch làm việc và ngày lễ đã cấu hình.
+- **FR-027**: Tên file xuất MUST đổi từ ngày hiện tại sang khoảng ngày của kỳ theo dạng `実績稼働時間管理表_製造第二課-<YYYYMMDD bắt đầu>-<YYYYMMDD kết thúc>.xlsx`, dùng đúng ngày bắt đầu/kết thúc hiệu lực của kỳ đã chọn (kể cả khi người dùng đổi khoảng ngày); nếu file đã tồn tại, MUST tự động thêm hậu tố `(1)`, `(2)`, `(3)`... ngay trước phần mở rộng `.xlsx` để không bao giờ ghi đè file cũ.
+- **FR-028**: Ô `H5` sheet `実績稼働時間` MUST luôn được tính tự động đúng tổng số ngày làm việc thật của kỳ (Thứ 2–Thứ 6, loại Thứ 7, Chủ nhật và ngày lễ theo cấu hình trong Settings), MUST NOT dùng số ngày cố định của tháng và MUST NOT còn khả năng ghi đè thủ công số ngày chuẩn; công thức `D9` MUST giữ nguyên dạng `=$H$5*$C$5-<giờ nghỉ>` và dùng giá trị `H5` tự tính này.
 - **FR-029**: Khi xuất báo cáo, file template gốc `実績稼働時間管理表_製造第二課.xlsx` MUST NOT bị ghi đè hay thay đổi; ứng dụng MUST tính toán lại (recalculate) toàn bộ công thức trong workbook xuất trước khi lưu và MUST NOT để lỗi công thức hoặc tham chiếu sai.
 - **FR-030**: Xuất báo cáo MUST tiếp tục tuân thủ các yêu cầu còn hiệu lực của 001 về cấu trúc sheet, vị trí ô, xử lý ngày lễ, chèn dòng/cột, dashboard, biểu đồ, ánh xạ nhân sự và tham chiếu chéo; nếu có xung đột giữa 001 và spec này, các quy tắc tại mục "Supersedes / Amends 001" và các FR mới của spec này được ưu tiên áp dụng.
 
@@ -199,11 +209,11 @@ Khi xuất báo cáo, công thức tổng hợp trong template/workbook xuất d
 - **Phiên làm việc Timelog (Timelog Session)**: trạng thái UI gồm danh sách file CSV đã nạp, khoảng ngày đã chọn (từ ngày–đến ngày), dữ liệu tổng hợp, cảnh báo và nhân sự đang chọn; được giữ nguyên khi chuyển giữa Timelog và Settings.
 - **Tệp CSV đã nạp (Imported CSV File)**: tên file, các dòng hợp lệ/không hợp lệ; thêm/xóa được từ giao diện Timelog, xóa kích hoạt tổng hợp lại ngay.
 - **Khoảng ngày báo cáo (Report Date Range)**: cặp từ ngày–đến ngày người dùng chọn trên Timelog, dùng cho Export, tính ngày làm việc thực tế (`H5`), `H4` và đặt tên file xuất.
-- **Nhân sự & Tab nhân sự (Personnel Tab)**: mục trong carousel chọn nhân sự trên Timelog, gắn với dữ liệu tổng hợp của người đó; có nút xóa + xác nhận riêng, không xóa bằng cử chỉ kéo.
-- **Mapping nhân sự (Personnel Mapping)**: dòng cấu hình gồm tên viết tắt, tên thật, role; quản lý inline trong Settings, lưu bền vững, export/import CSV thay thế toàn bộ.
-- **Ngày nghỉ lễ (Holiday)**: dòng cấu hình gồm ngày và tên/mô tả; quản lý inline trong Settings, lưu bền vững, export/import CSV thay thế toàn bộ; dùng để tính ngày làm việc thực tế của kỳ.
-- **Tệp CSV cấu hình (Settings CSV)**: tệp export/import cho mapping nhân sự hoặc ngày nghỉ lễ, mã hóa UTF-8 có BOM, có header, cấu trúc cột round-trip.
-- **Báo cáo Excel (Excel Report)**: file xuất dựa trên template gốc, tên file theo khoảng ngày kỳ báo cáo `<từ ngày>`–`<đến ngày>`, hậu tố `(n)` khi trùng, công thức tổng động từ dòng dữ liệu đầu tiên đến dòng ngay trên dòng hiện tại, `H5` tính theo ngày làm việc thực tế.
+- **Nhân sự & Tab nhân sự (Personnel Tab)**: mục trong carousel chọn nhân sự trên Timelog, gắn với dữ liệu tổng hợp của người đó; có nút xóa + xác nhận riêng (loại khỏi phiên hiện tại, không sửa mapping/file CSV, không undo), không xóa bằng cử chỉ kéo.
+- **Mapping nhân sự (Personnel Mapping)**: dòng cấu hình gồm tên viết tắt (`short_name`), tên thật (`full_name`), role; quản lý inline trong Settings, lưu bền vững; CSV header cố định `short_name,full_name,role`, export/import thay thế toàn bộ.
+- **Ngày nghỉ lễ (Holiday)**: dòng cấu hình gồm ngày (`date`, `YYYY-MM-DD`) và tên/mô tả (`name`); quản lý inline trong Settings, lưu bền vững; CSV header cố định `date,name`, export/import thay thế toàn bộ; dùng để tính ngày làm việc thực tế của kỳ.
+- **Tệp CSV cấu hình (Settings CSV)**: tệp export/import cho mapping nhân sự (`short_name,full_name,role`) hoặc ngày nghỉ lễ (`date,name`), mã hóa UTF-8 có BOM, có header, cấu trúc cột round-trip; ngày dạng `YYYY-MM-DD`; không trùng `short_name`/`date`; bỏ qua dòng trống hoàn toàn.
+- **Báo cáo Excel (Excel Report)**: file xuất dựa trên template gốc, tên file theo khoảng ngày kỳ báo cáo dạng `YYYYMMDD` và hậu tố `(n)` trước `.xlsx` khi trùng, công thức tổng động từ dòng dữ liệu đầu tiên đến dòng ngay trên dòng hiện tại, `H5` tính theo ngày làm việc thực tế.
 
 ## Success Criteria *(mandatory)*
 
@@ -219,7 +229,7 @@ Khi xuất báo cáo, công thức tổng hợp trong template/workbook xuất d
 - **SC-008**: Tất cả control tương tác chính trên Timelog và Settings thao tác được chỉ bằng bàn phím, có focus visible và accessible name; không có lỗi accessibility nghiêm trọng khi kiểm tra tự động/thủ công.
 - **SC-009**: Mọi màn hình có đủ trạng thái rỗng/loading/lỗi/cảnh báo rõ ràng, không chỉ dựa vào màu sắc; layout không vỡ ở các kích thước cửa sổ desktop phổ biến.
 - **SC-010**: 100% file Excel xuất ra có công thức tổng dạng từ dòng dữ liệu đầu tiên đến dòng ngay trên dòng hiện tại, đúng sau khi chèn thêm dòng và recalc; 0 công thức còn dạng dải cố định kiểu `=SUM(D6:D28)`.
-- **SC-011**: 100% tên file xuất dùng khoảng ngày kỳ báo cáo theo đúng định dạng đã chốt; khi file đích đã tồn tại (kể cả đã có `(1)`) tạo `(1)`/`(2)`... và 0 file cũ bị ghi đè.
+- **SC-011**: 100% tên file xuất dùng khoảng ngày kỳ báo cáo theo định dạng `実績稼働時間管理表_製造第二課-<YYYYMMDD bắt đầu>-<YYYYMMDD kết thúc>.xlsx`, dùng ngày bắt đầu/kết thúc hiệu lực kể cả khi người dùng đổi khoảng ngày; khi file đích đã tồn tại (kể cả đã có `(1)`) tạo `(1)`/`(2)`... trước `.xlsx` và 0 file cũ bị ghi đè.
 - **SC-012**: Với mọi kỳ kiểm thử (có cuối tuần, có ngày lễ trong tuần, ngày lễ rơi cuối tuần, nhiều ngày lễ), `H5` khớp 100% với tổng số ngày làm việc thực tế tính độc lập từ khoảng ngày + cấu hình ngày lễ; 0 trường hợp dùng số ngày cố định của tháng.
 - **SC-013**: 100% lần xuất giữ nguyên template gốc (hash/nội dung không đổi), công thức được tính lại và không có lỗi công thức/tham chiếu trong workbook xuất.
 
@@ -227,25 +237,20 @@ Khi xuất báo cáo, công thức tổng hợp trong template/workbook xuất d
 
 Các điểm chưa chốt dưới đây được đánh dấu để `/speckit.clarify` làm rõ trước khi lập kế hoạch triển khai. Cho đến khi có quyết định, các giả định tương ứng trong mục Assumptions được dùng tạm.
 
-1. **Hành vi xóa nhân sự khỏi dải tab trên Timelog (Clarify)**: Khi xác nhận xóa một nhân sự tại dải tab, dữ liệu của nhân sự đó bị loại khỏi đâu — chỉ ẩn khỏi dải tab/phiên xem hiện tại, loại khỏi dữ liệu tổng hợp của phiên (có thể quay lại khi nạp lại file), hay xóa mapping nhân sự/các file chứa dữ liệu của người đó? Cần xác định rõ dữ liệu tổng hợp, bảng đang xem, export và mapping bị ảnh hưởng thế nào, và có thể hoàn tác hay không.
-2. **Định dạng chính xác của tên file xuất (Clarify)**: `<từ ngày>` và `<đến ngày>` trong `実績稼働時間管理表_製造第二課-<từ ngày>-<đến ngày>.xlsx` dùng định dạng nào (`YYYYMMDD`, `YYYY-MM-DD`, `YYYY/MM/DD`, có đệm số 0 hay không)? Có dùng cùng định dạng với `H4` (`YYYY/MM/DD->YYYY/MM/DD`) không, và ký tự `/` có bị thay thế để hợp lệ trên Windows không?
-3. **Cột CSV chuẩn cho Mapping nhân sự và Ngày nghỉ lễ (Clarify)**: Tên header, thứ tự cột, định dạng ngày cho ngày nghỉ lễ, có cho phép cột thừa/thiếu/thứ tự khác khi import không, role có bắt buộc không, và ngày nghỉ lễ có bắt buộc tên/mô tả không? Cấu trúc export phải tương thích import round-trip.
-4. **Sửa file template gốc hay chỉ workbook xuất (Clarify)**: Công thức tổng dạng `=SUM(D6:D{N-1})` và các thay đổi Excel được áp dụng trực tiếp vào file template gốc `実績稼働時間管理表_製造第二課.xlsx` (có được phép sửa template một lần) hay chỉ sửa trên workbook xuất mỗi lần, trong khi template gốc vẫn bất biến? Nếu sửa template gốc, cần quy trình/backup và xác nhận rõ.
-5. **`H5` có cho phép ghi đè thủ công không (Clarify)**: Theo mô tả mới, `H5` luôn được tính lại theo ngày làm việc thật của kỳ (loại cuối tuần + ngày lễ) — cần xác nhận có bỏ hoàn toàn khả năng ghi đè thủ công `H5`/số ngày chuẩn khỏi giao diện, hay vẫn cho phép ghi đè trong trường hợp đặc biệt, và nếu có thì ưu tiên giá trị ghi đè hay giá trị tính tự động?
-6. **Hành vi chưa Save khi Import CSV / rời Settings (Clarify)**: Import CSV thay thế danh sách làm việc ngay lập tức hay chỉ sau khi nhấn Save? Nếu người dùng import rồi rời trang/đóng ứng dụng mà chưa Save thì có cảnh báo thay đổi chưa lưu không, và Import có tự lưu bền vững không?
-7. **Chuyển hướng cũ và trạng thái phiên (Clarify)**: URL/đường dẫn cũ cụ thể của trang Nhân sự và Báo cáo là gì (nếu đã có trong code hiện tại) để đảm bảo chuyển hướng đúng; khi chuyển từ URL cũ sang Settings có cần tự mở đúng tab Mapping nhân sự không?
+1. **Sửa file template gốc hay chỉ workbook xuất (Clarify)**: Công thức tổng dạng `=SUM(D6:D{N-1})` và các thay đổi Excel được áp dụng trực tiếp vào file template gốc `実績稼働時間管理表_製造第二課.xlsx` (có được phép sửa template một lần) hay chỉ sửa trên workbook xuất mỗi lần, trong khi template gốc vẫn bất biến? Nếu sửa template gốc, cần quy trình/backup và xác nhận rõ.
+2. **Hành vi chưa Save khi Import CSV / rời Settings (Clarify)**: Import CSV thay thế danh sách làm việc ngay lập tức hay chỉ sau khi nhấn Save? Nếu người dùng import rồi rời trang/đóng ứng dụng mà chưa Save thì có cảnh báo thay đổi chưa lưu không, và Import có tự lưu bền vững không?
 
 ## Assumptions
 
 - Spec này chỉ mô tả thay đổi so với 001; các hành vi không bị thay thế trong 001 (đọc/tổng hợp CSV, map nhân sự, cấu trúc báo cáo, ngày lễ trong TimeSheet, biểu đồ, recalc, không ghi đè file cũ, test bắt buộc) tiếp tục có hiệu lực.
 - Ứng dụng đã dùng Tailwind CSS + shadcn/ui và sẽ tiếp tục nền tảng này để làm mới giao diện, không thay đổi stack.
-- Trang Timelog hiển thị bảng dạng table cho nhân sự đang chọn; dải tab nhân sự dùng để chọn nhân sự, còn xóa nhân sự trên dải tab mặc định chỉ loại nhân sự khỏi phiên xem/tổng hợp hiện tại (không sửa mapping, không xóa file CSV) cho đến khi `/speckit.clarify` chốt khác.
+- Trang Timelog hiển thị bảng dạng table cho nhân sự đang chọn; dải tab nhân sự dùng để chọn nhân sự, còn xóa nhân sự trên dải tab loại nhân sự khỏi dữ liệu tổng hợp/bảng/export của phiên hiện tại (không sửa mapping, không xóa file CSV, không cần undo); nhân sự xuất hiện lại khi nạp lại CSV hoặc mở phiên mới nếu CSV còn dữ liệu.
 - Xóa file CSV được hiểu là bỏ file khỏi danh sách file đã nạp của phiên và tổng hợp lại ngay từ các file còn lại; file gốc trên ổ đĩa không bị xóa.
 - Khoảng ngày mặc định khi mở ứng dụng có thể để trống hoặc theo tháng hiện tại; người dùng chọn từ ngày–đến ngày trước khi Export. Khoảng ngày dùng cho cả tên file, `H4`, `H5` và lọc dữ liệu báo cáo.
-- Tên file xuất mặc định dùng các ngày dạng `YYYYMMDD` (tạm giả định không có dấu phân cách để hợp lệ trên Windows) cho đến khi `/speckit.clarify` chốt; phần mở rộng luôn là `.xlsx`; hậu tố `(1)`, `(2)`... đặt ngay trước `.xlsx`.
-- CSV cấu hình dùng UTF-8 có BOM, có header; header tiếng Anh không dấu, dễ đọc, ổn định cho round-trip; mapping nhân sự gồm các cột tên viết tắt, tên thật, role; ngày nghỉ lễ gồm cột ngày (định dạng `YYYY-MM-DD`) và tên/mô tả. Các chi tiết này chờ `/speckit.clarify` xác nhận.
+- Tên file xuất dùng các ngày dạng `YYYYMMDD` (không dấu phân cách), lấy đúng ngày bắt đầu/kết thúc hiệu lực của kỳ đã chọn (kể cả khi người dùng đổi khoảng ngày); phần mở rộng luôn là `.xlsx`; hậu tố `(1)`, `(2)`... đặt ngay trước `.xlsx`.
+- CSV cấu hình dùng UTF-8 có BOM, có header cố định: mapping nhân sự `short_name,full_name,role` (`role` được rỗng) và ngày nghỉ lễ `date,name` (ngày `YYYY-MM-DD`, `name` bắt buộc); không trùng `short_name` (không phân biệt hoa thường)/`date`; dòng trống hoàn toàn được bỏ qua; cấu trúc export round-trip với import.
 - Import CSV chỉ thay thế danh sách đang làm việc và người dùng nhấn Save để lưu bền vững; nếu import xong chưa Save mà rời đi thì thay đổi chưa được lưu (có thể cảnh báo nếu cần) — chờ `/speckit.clarify` xác nhận.
-- `H5` luôn được tính tự động theo kỳ báo cáo và danh sách ngày lễ đã lưu trong Settings; không còn sử dụng số ngày cố định của tháng và tạm bỏ ghi đè thủ công `H5` cho đến khi `/speckit.clarify` chốt khác.
+- `H5` luôn được tính tự động theo kỳ báo cáo và danh sách ngày lễ đã lưu trong Settings; không còn sử dụng số ngày cố định của tháng và đã bỏ hoàn toàn ghi đè thủ công số ngày chuẩn/`H5`. Công thức `D9` giữ nguyên `=$H$5*$C$5-<giờ nghỉ>`.
 - Template gốc `実績稼働時間管理表_製造第二課.xlsx` là bất biến khi xuất; quy tắc công thức động được áp dụng cho workbook xuất (và có thể cả template nếu người dùng chủ động sửa template theo quy trình riêng — chờ `/speckit.clarify` xác nhận).
 - Ngày lễ cấu hình là ngày dương lịch cụ thể; ngày lễ trùng cuối tuần không bị trừ hai lần khi tính ngày làm việc thực tế; nếu mọi ngày trong kỳ đều là ngày nghỉ thì `H5` bằng 0.
 - Mọi chuỗi/định dạng/tọa độ Excel mới (tên file, vị trí `H5`, dải công thức, định dạng ngày, header CSV) sẽ tuân thủ Hiến pháp về nguồn chân lý duy nhất và test bắt buộc ở giai đoạn triển khai.

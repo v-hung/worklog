@@ -34,12 +34,6 @@ pub fn validate_report_config(config: &MonthlyReportConfig) -> Result<(), AppErr
             "Ngày bắt đầu kỳ báo cáo phải nhỏ hơn hoặc bằng ngày kết thúc.",
         ));
     }
-    if config.standard_days < 1 {
-        return Err(AppError::new(
-            AppErrorCode::InvalidReportConfig,
-            "Số ngày chuẩn phải lớn hơn hoặc bằng 1.",
-        ));
-    }
     if !config.standard_daily_hours.is_finite() || config.standard_daily_hours <= 0.0 {
         return Err(AppError::new(
             AppErrorCode::InvalidReportConfig,
@@ -334,12 +328,10 @@ mod tests {
             month,
             period_start: start,
             period_end: end,
-            standard_days: days_in_month(year, month),
             standard_daily_hours: DEFAULT_STANDARD_DAILY_HOURS,
             holidays,
             output_dir: "C:/tmp/output".to_string(),
             template_path: None,
-            export_date: date(2026, 12, 17),
         }
     }
 
@@ -378,18 +370,11 @@ mod tests {
     }
 
     #[test]
-    fn validate_rejects_invalid_configs() {
+    fn validate_rejects_invalid_configs_without_standard_days() {
         let mut invalid = config(2026, 11, date(2026, 11, 1), date(2026, 11, 30), vec![]);
         invalid.period_start = date(2026, 12, 1);
         assert_eq!(
             validate_report_config(&invalid).unwrap_err().code,
-            AppErrorCode::INVALID_REPORT_CONFIG
-        );
-
-        let mut invalid_days = config(2026, 11, date(2026, 11, 1), date(2026, 11, 30), vec![]);
-        invalid_days.standard_days = 0;
-        assert_eq!(
-            validate_report_config(&invalid_days).unwrap_err().code,
             AppErrorCode::INVALID_REPORT_CONFIG
         );
 
@@ -399,11 +384,23 @@ mod tests {
             validate_report_config(&invalid_hours).unwrap_err().code,
             AppErrorCode::INVALID_REPORT_CONFIG
         );
+        invalid_hours.standard_daily_hours = f64::NAN;
+        assert_eq!(
+            validate_report_config(&invalid_hours).unwrap_err().code,
+            AppErrorCode::INVALID_REPORT_CONFIG
+        );
 
         let mut invalid_month = config(2026, 11, date(2026, 11, 1), date(2026, 11, 30), vec![]);
         invalid_month.month = 13;
         assert_eq!(
             validate_report_config(&invalid_month).unwrap_err().code,
+            AppErrorCode::INVALID_REPORT_CONFIG
+        );
+
+        let mut invalid_year = config(2026, 11, date(2026, 11, 1), date(2026, 11, 30), vec![]);
+        invalid_year.year = 1999;
+        assert_eq!(
+            validate_report_config(&invalid_year).unwrap_err().code,
             AppErrorCode::INVALID_REPORT_CONFIG
         );
     }
@@ -577,6 +574,65 @@ mod tests {
             .iter()
             .flat_map(|week| week.days.iter())
             .all(|day| !day.is_holiday));
+    }
+
+    #[test]
+    fn working_days_exclude_weekday_holidays_and_weekend_holidays_only_once() {
+        // Mon 2026-12-14 .. Sun 2026-12-20: 5 weekdays. Holiday on Tue 12/15
+        // (duplicated) removes one working day; holidays on Sat/Sun do not
+        // subtract anything extra.
+        let calendar = build_calendar(&config(
+            2026,
+            12,
+            date(2026, 12, 14),
+            date(2026, 12, 20),
+            vec![
+                date(2026, 12, 15),
+                date(2026, 12, 15),
+                date(2026, 12, 19),
+                date(2026, 12, 20),
+            ],
+        ))
+        .unwrap();
+        assert_eq!(calendar.working_days, 4);
+        assert_eq!(calendar.holiday_days, 1);
+        assert_eq!(calendar.weeks.len(), 1);
+        assert_eq!(calendar.weeks[0].days.len(), 5);
+        assert_eq!(
+            calendar.weeks[0]
+                .days
+                .iter()
+                .filter(|day| day.is_holiday)
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn all_holiday_period_has_zero_working_days_and_counts_holiday_days() {
+        let holidays = (14..=18)
+            .map(|day| date(2026, 12, day))
+            .collect::<Vec<_>>();
+        let calendar = build_calendar(&config(
+            2026,
+            12,
+            date(2026, 12, 14),
+            date(2026, 12, 18),
+            holidays,
+        ))
+        .unwrap();
+        assert_eq!(calendar.working_days, 0);
+        assert_eq!(calendar.holiday_days, 5);
+        let days: Vec<&ReportDay> = calendar
+            .weeks
+            .iter()
+            .flat_map(|week| week.days.iter())
+            .collect();
+        assert_eq!(days.len(), 5);
+        assert!(days.iter().all(|day| day.is_holiday));
+        assert!(days
+            .iter()
+            .all(|day| day.day_type == ReportDayType::Holiday));
     }
 
     #[test]

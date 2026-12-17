@@ -1,7 +1,13 @@
 import { createHashRouter, Navigate, type RouteObject } from 'react-router-dom';
-import { DEFAULT_ROUTE_PATH, getRoutePath } from '@/constants/routes';
-import EmployeesPage from '@/pages/EmployeesPage';
-import ExportPage from '@/pages/ExportPage';
+import {
+  DEFAULT_ROUTE_PATH,
+  LEGACY_REDIRECTS,
+  getRoutePath,
+  getSettingsTabPath,
+} from '@/constants/routes';
+import { HolidaySettingsPanel } from '@/components/settings/HolidaySettingsPanel';
+import { MappingSettingsPanel } from '@/components/settings/MappingSettingsPanel';
+import SettingsPage from '@/pages/SettingsPage';
 import TimelogPage from '@/pages/TimelogPage';
 import AppLayout from '@/routes/AppLayout';
 
@@ -16,12 +22,32 @@ export const appRoutes: RouteObject[] = [
         element: <TimelogPage />,
       },
       {
-        path: getRoutePath('employees'),
-        element: <EmployeesPage />,
+        path: getRoutePath('settings'),
+        element: <SettingsPage />,
+        children: [
+          {
+            index: true,
+            element: (
+              <Navigate to={getSettingsTabPath('mapping')} replace />
+            ),
+          },
+          {
+            path: 'mapping',
+            element: <MappingSettingsPanel />,
+          },
+          {
+            path: 'holidays',
+            element: <HolidaySettingsPanel />,
+          },
+        ],
       },
       {
-        path: getRoutePath('export'),
-        element: <ExportPage />,
+        path: 'employees',
+        element: <Navigate to={LEGACY_REDIRECTS['/employees']} replace />,
+      },
+      {
+        path: 'export',
+        element: <Navigate to={LEGACY_REDIRECTS['/export']} replace />,
       },
       {
         path: '*',

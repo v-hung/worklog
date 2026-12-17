@@ -12,6 +12,7 @@ const ipcMocks = vi.hoisted(() => ({
   removeTimelogFile: vi.fn(),
   clearTimelogFiles: vi.fn(),
   getTimelogSession: vi.fn(),
+  removeTimelogUser: vi.fn(),
 }));
 
 vi.mock('@/services/ipc', () => ipcMocks);
@@ -61,6 +62,29 @@ const viewWithFile: TimelogSessionView = {
   summaries: [summary],
 };
 
+const summaryOther: DailyUserSummary = {
+  user: 'Nguyễn Thị B',
+  date: '2026-12-18',
+  mainWorkHours: 7.25,
+  supportHours: 0,
+  waitingHours: 0,
+  overtimeHours: 0,
+  totalHours: 7.25,
+  comments: ['Phát triển báo cáo'],
+};
+
+const viewWithTwoUsers: TimelogSessionView = {
+  files: [fileEntry],
+  warnings: [warning],
+  summaries: [summary, summaryOther],
+};
+
+const viewAfterRemoveUser: TimelogSessionView = {
+  files: [fileEntry],
+  warnings: [warning],
+  summaries: [summaryOther],
+};
+
 const emptyView: TimelogSessionView = {
   files: [],
   warnings: [],
@@ -73,6 +97,7 @@ describe('hooks/useTimelogFiles', () => {
     ipcMocks.removeTimelogFile.mockReset();
     ipcMocks.clearTimelogFiles.mockReset();
     ipcMocks.getTimelogSession.mockReset();
+    ipcMocks.removeTimelogUser.mockReset();
   });
 
   it('starts with empty files, warnings, summaries and no error', () => {
@@ -211,5 +236,52 @@ describe('hooks/useTimelogFiles', () => {
     expect(result.current.warnings).toEqual([]);
     expect(result.current.summaries).toEqual([]);
     expect(result.current.loading).toBe(false);
+  });
+
+  it('removes one personnel from the current session via IPC and replaces state with the returned snapshot', async () => {
+    ipcMocks.importTimelogFiles.mockResolvedValueOnce(viewWithTwoUsers);
+    ipcMocks.removeTimelogUser.mockResolvedValueOnce(viewAfterRemoveUser);
+
+    const { result } = renderHook(() => useTimelogFiles());
+    await act(async () => {
+      await result.current.importPaths(['C:/tmp/timelog_multi_users.csv']);
+    });
+    expect(result.current.summaries).toHaveLength(2);
+
+    await act(async () => {
+      await result.current.removeUser('Trần Văn A');
+    });
+
+    expect(ipcMocks.removeTimelogUser).toHaveBeenCalledWith('Trần Văn A');
+    expect(result.current.files).toEqual([fileEntry]);
+    expect(result.current.warnings).toEqual([warning]);
+    expect(result.current.summaries).toEqual([summaryOther]);
+    expect(result.current.error).toBeNull();
+    expect(result.current.loading).toBe(false);
+  });
+
+  it('keeps the previous session list intact when removeUser fails', async () => {
+    ipcMocks.importTimelogFiles.mockResolvedValueOnce(viewWithTwoUsers);
+    ipcMocks.removeTimelogUser.mockRejectedValueOnce({
+      code: 'INTERNAL_ERROR',
+      message: 'backend raw message',
+    });
+
+    const { result } = renderHook(() => useTimelogFiles());
+    await act(async () => {
+      await result.current.importPaths(['C:/tmp/timelog_multi_users.csv']);
+    });
+
+    await act(async () => {
+      await result.current.removeUser('Trần Văn A');
+    });
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    expect(result.current.error).toBe(APP_ERROR_MESSAGES.INTERNAL_ERROR);
+    expect(result.current.files).toEqual([fileEntry]);
+    expect(result.current.warnings).toEqual([warning]);
+    expect(result.current.summaries).toEqual([summary, summaryOther]);
   });
 });

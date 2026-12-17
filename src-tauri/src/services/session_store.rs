@@ -106,6 +106,20 @@ impl SessionStore {
         Ok(self.build_snapshot())
     }
 
+    /// Remove every row belonging to `user` from the current session.
+    ///
+    /// File metadata (id/name/path/row_count/warning_count/status) and warnings
+    /// are preserved; only `valid_row_count` is updated to reflect remaining
+    /// rows. Unknown users are ignored so the call is idempotent.
+    pub fn remove_user(&mut self, user: &str) -> TimelogSessionView {
+        let target = user.trim();
+        for file in &mut self.files {
+            file.rows.retain(|row| row.user.trim() != target);
+            file.entry.valid_row_count = file.rows.len() as u32;
+        }
+        self.build_snapshot()
+    }
+
     /// Clear the entire session.
     pub fn clear(&mut self) -> TimelogSessionView {
         self.files.clear();
@@ -462,5 +476,214 @@ mod tests {
             summary.comments,
             vec!["Comment A".to_string(), "Comment B".to_string()]
         );
+    }
+
+    #[test]
+    fn remove_user_filters_rows_across_files_updates_valid_row_count_and_keeps_metadata() {
+        let mut store = SessionStore::new();
+        let file_warnings = vec![warning(Some("file-a"), "file-a.csv", 3)];
+        let file_a = parsed_file(
+            "file-a",
+            "file-a.csv",
+            0,
+            3,
+            FileStatus::WithWarnings,
+            vec![
+                row(
+                    "file-a",
+                    "file-a.csv",
+                    2,
+                    "User A",
+                    17,
+                    IssueCategory::MainWork,
+                    "A main",
+                    3.0,
+                ),
+                row(
+                    "file-a",
+                    "file-a.csv",
+                    3,
+                    "User B",
+                    17,
+                    IssueCategory::Support,
+                    "B support",
+                    2.0,
+                ),
+                row(
+                    "file-a",
+                    "file-a.csv",
+                    4,
+                    "User A",
+                    18,
+                    IssueCategory::MainWork,
+                    "A second",
+                    4.0,
+                ),
+            ],
+            file_warnings.clone(),
+        );
+        let file_b = parsed_file(
+            "file-b",
+            "file-b.csv",
+            1,
+            2,
+            FileStatus::OK,
+            vec![
+                row(
+                    "file-b",
+                    "file-b.csv",
+                    2,
+                    "User B",
+                    18,
+                    IssueCategory::MainWork,
+                    "B next",
+                    5.0,
+                ),
+                row(
+                    "file-b",
+                    "file-b.csv",
+                    3,
+                    "User B",
+                    17,
+                    IssueCategory::MainWork,
+                    "B main",
+                    1.5,
+                ),
+            ],
+            Vec::new(),
+        );
+        store.push_parsed_file(file_a);
+        store.push_parsed_file(file_b);
+        let before_files = store.snapshot().files;
+
+        let snapshot = store.remove_user("User A");
+
+        assert_eq!(snapshot.files.len(), 2);
+        assert_eq!(snapshot.files[0].id, before_files[0].id);
+        assert_eq!(snapshot.files[0].file_name, before_files[0].file_name);
+        assert_eq!(snapshot.files[0].path, before_files[0].path);
+        assert_eq!(snapshot.files[0].row_count, 3);
+        assert_eq!(snapshot.files[0].valid_row_count, 1);
+        assert_eq!(snapshot.files[0].warning_count, 1);
+        assert_eq!(snapshot.files[0].status, FileStatus::WithWarnings);
+        assert_eq!(snapshot.files[1].valid_row_count, 2);
+        assert_eq!(snapshot.warnings, file_warnings);
+        assert!(snapshot.summaries.iter().all(|summary| summary.user != "User A"));
+        assert_eq!(snapshot.summaries.len(), 2);
+
+        let b17 = snapshot
+            .summaries
+            .iter()
+            .find(|summary| summary.user == "User B" && summary.date == date(17))
+            .expect("B on 17th remains");
+        assert_close(b17.support_hours, 2.0);
+        assert_close(b17.main_work_hours, 1.5);
+        assert_close(b17.total_hours, 3.5);
+        assert_eq!(
+            b17.comments,
+            vec!["B support".to_string(), "B main".to_string()]
+        );
+        let b18 = snapshot
+            .summaries
+            .iter()
+            .find(|summary| summary.user == "User B" && summary.date == date(18))
+            .expect("B on 18th remains");
+        assert_close(b18.main_work_hours, 5.0);
+        assert_close(b18.total_hours, 5.0);
+    }
+
+    #[test]
+    fn remove_user_is_idempotent_and_unknown_user_returns_same_snapshot() {
+        let mut store = SessionStore::new();
+        let file = parsed_file(
+            "file-a",
+            "file-a.csv",
+            0,
+            2,
+            FileStatus::OK,
+            vec![
+                row(
+                    "file-a",
+                    "file-a.csv",
+                    2,
+                    "User A",
+                    17,
+                    IssueCategory::MainWork,
+                    "A",
+                    3.0,
+                ),
+                row(
+                    "file-a",
+                    "file-a.csv",
+                    3,
+                    "User B",
+                    17,
+                    IssueCategory::MainWork,
+                    "B",
+                    2.0,
+                ),
+            ],
+            Vec::new(),
+        );
+        store.push_parsed_file(file);
+
+        let first = store.remove_user("User A");
+        let second = store.remove_user("User A");
+        let unknown = store.remove_user("Không có nhân sự này");
+
+        assert_eq!(second, first);
+        assert_eq!(unknown, first);
+        assert_eq!(first.summaries.len(), 1);
+        assert_eq!(first.summaries[0].user, "User B");
+    }
+
+    #[test]
+    fn remove_user_all_users_empties_summaries_but_keeps_files_and_warnings() {
+        let mut store = SessionStore::new();
+        let warnings = vec![warning(Some("file-a"), "file-a.csv", 3)];
+        let file = parsed_file(
+            "file-a",
+            "file-a.csv",
+            0,
+            2,
+            FileStatus::WithWarnings,
+            vec![
+                row(
+                    "file-a",
+                    "file-a.csv",
+                    2,
+                    "User A",
+                    17,
+                    IssueCategory::MainWork,
+                    "A",
+                    3.0,
+                ),
+                row(
+                    "file-a",
+                    "file-a.csv",
+                    3,
+                    "User B",
+                    17,
+                    IssueCategory::Support,
+                    "B",
+                    2.0,
+                ),
+            ],
+            warnings.clone(),
+        );
+        store.push_parsed_file(file);
+
+        let after_a = store.remove_user("User A");
+        assert_eq!(after_a.summaries.len(), 1);
+        assert_eq!(after_a.summaries[0].user, "User B");
+
+        let after_b = store.remove_user("User B");
+        assert!(after_b.summaries.is_empty());
+        assert_eq!(after_b.files.len(), 1);
+        assert_eq!(after_b.files[0].id, "file-a");
+        assert_eq!(after_b.files[0].row_count, 2);
+        assert_eq!(after_b.files[0].valid_row_count, 0);
+        assert_eq!(after_b.files[0].warning_count, 1);
+        assert_eq!(after_b.warnings, warnings);
     }
 }

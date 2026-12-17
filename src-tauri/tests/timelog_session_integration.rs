@@ -3,12 +3,19 @@
 //! These tests exercise the backend service chain (import -> snapshot ->
 //! remove -> recompute -> clear) without creating a Tauri window.
 
+mod support;
+use support::xlsx_assertions::{sheet_xml, value};
+
 use std::path::PathBuf;
 
 use chrono::NaiveDate;
 use tempfile::tempdir;
+use worklog_lib::constants::sheets::SHEET_SUMMARY;
 use worklog_lib::error::{AppErrorCode, WarningCode};
+use worklog_lib::excel::exporter::export_report;
+use worklog_lib::models::employee::EmployeeMapping;
 use worklog_lib::models::file::FileStatus;
+use worklog_lib::models::report::MonthlyReportConfig;
 use worklog_lib::models::timelog::DailyUserSummary;
 use worklog_lib::services::session_store::SessionStore;
 
@@ -292,4 +299,193 @@ fn failed_files_do_not_corrupt_valid_data() {
     assert_eq!(after_remove_failed.files.len(), 3);
     assert_eq!(after_remove_failed.warnings.len(), 1);
     assert_eq!(after_remove_failed.summaries, snapshot.summaries);
+}
+
+#[test]
+fn remove_user_filters_rows_keeps_files_warnings_is_idempotent_and_removes_all_users() {
+    let mut store = SessionStore::new();
+    let paths = vec![
+        fixture_path("timelog_multi_users.csv"),
+        fixture_path("timelog_quoted_multiline.csv"),
+        fixture_path("timelog_invalid_rows.csv"),
+    ];
+    let multi_bytes_before = std::fs::read(&paths[0]).expect("read multi fixture");
+    let invalid_bytes_before = std::fs::read(&paths[2]).expect("read invalid fixture");
+    let imported = store.import_paths(&paths);
+    assert!(imported
+        .summaries
+        .iter()
+        .any(|summary| summary.user == "Trần Văn A"));
+
+    let warnings_before = imported.warnings.clone();
+    let valid_before: Vec<u32> = imported
+        .files
+        .iter()
+        .map(|file| file.valid_row_count)
+        .collect();
+    let files_metadata_before: Vec<_> = imported
+        .files
+        .iter()
+        .map(|file| {
+            (
+                file.id.clone(),
+                file.file_name.clone(),
+                file.path.clone(),
+                file.row_count,
+                file.warning_count,
+                file.status,
+            )
+        })
+        .collect();
+    let b17_before = find_summary(&imported.summaries, "Nguyễn Thị B", 17).clone();
+    let b18_before = find_summary(&imported.summaries, "Nguyễn Thị B", 18).clone();
+
+    let after = store.remove_user("Trần Văn A");
+
+    assert_eq!(after.files.len(), imported.files.len());
+    for (index, file) in after.files.iter().enumerate() {
+        let before = &files_metadata_before[index];
+        assert_eq!(file.id, before.0);
+        assert_eq!(file.file_name, before.1);
+        assert_eq!(file.path, before.2);
+        assert_eq!(file.row_count, before.3);
+        assert_eq!(file.warning_count, before.4);
+        assert_eq!(file.status, before.5);
+        assert!(file.valid_row_count <= valid_before[index]);
+    }
+    assert!(after
+        .summaries
+        .iter()
+        .all(|summary| summary.user != "Trần Văn A"));
+    assert_eq!(after.summaries.len(), 2);
+    assert_eq!(
+        find_summary(&after.summaries, "Nguyễn Thị B", 17),
+        &b17_before
+    );
+    assert_eq!(
+        find_summary(&after.summaries, "Nguyễn Thị B", 18),
+        &b18_before
+    );
+    assert_eq!(
+        after.warnings, warnings_before,
+        "removing a user must keep file warnings"
+    );
+
+    // Idempotent for repeated remove and unknown users.
+    let again = store.remove_user("Trần Văn A");
+    assert_eq!(again, after);
+    let unknown = store.remove_user("Nhân sự không tồn tại");
+    assert_eq!(unknown, after);
+
+    // Original CSV files on disk are not modified or deleted.
+    assert_eq!(
+        std::fs::read(&paths[0]).expect("read multi fixture after removal"),
+        multi_bytes_before
+    );
+    assert_eq!(
+        std::fs::read(&paths[2]).expect("read invalid fixture after removal"),
+        invalid_bytes_before
+    );
+
+    // Removing every remaining user leaves an empty summary but keeps file entries.
+    let empty = store.remove_user("Nguyễn Thị B");
+    assert!(empty.summaries.is_empty());
+    assert_eq!(empty.files.len(), imported.files.len());
+    assert!(empty.files.iter().all(|file| file.valid_row_count == 0));
+    assert_eq!(empty.warnings, warnings_before);
+}
+
+#[test]
+fn removed_user_reappears_when_csv_is_reimported() {
+    let mut store = SessionStore::new();
+    let multi = fixture_path("timelog_multi_users.csv");
+    let bytes_before = std::fs::read(&multi).expect("read multi fixture");
+
+    let first = store.import_paths(&[multi.clone()]);
+    assert!(first
+        .summaries
+        .iter()
+        .any(|summary| summary.user == "Trần Văn A"));
+
+    let after = store.remove_user("Trần Văn A");
+    assert!(!after
+        .summaries
+        .iter()
+        .any(|summary| summary.user == "Trần Văn A"));
+    assert_eq!(after.files.len(), 1);
+
+    let reopened = store.import_paths(&[multi.clone()]);
+    assert!(reopened
+        .summaries
+        .iter()
+        .any(|summary| summary.user == "Trần Văn A"));
+    assert_eq!(reopened.files.len(), 2);
+    assert_eq!(
+        std::fs::read(&multi).expect("read multi fixture after reimport"),
+        bytes_before
+    );
+}
+
+#[test]
+fn export_after_remove_user_excludes_the_removed_user() {
+    let mut store = SessionStore::new();
+    let imported = store.import_paths(&[
+        fixture_path("timelog_multi_users.csv"),
+        fixture_path("timelog_quoted_multiline.csv"),
+    ]);
+    assert!(imported
+        .summaries
+        .iter()
+        .any(|summary| summary.user == "Trần Văn A"));
+
+    let after = store.remove_user("Trần Văn A");
+    assert!(after
+        .summaries
+        .iter()
+        .all(|summary| summary.user != "Trần Văn A"));
+
+    let output_dir = tempdir().expect("create temp dir");
+    let config = MonthlyReportConfig {
+        year: 2026,
+        month: 12,
+        period_start: date(2026, 12, 14),
+        period_end: date(2026, 12, 18),
+        standard_daily_hours: 8.0,
+        holidays: Vec::new(),
+        output_dir: output_dir.path().to_string_lossy().into_owned(),
+        template_path: Some(
+            fixture_path("template_standard.xlsx")
+                .to_string_lossy()
+                .into_owned(),
+        ),
+    };
+    let mappings = vec![
+        EmployeeMapping {
+            short_name: "TranA".to_string(),
+            full_name: "Trần Văn A".to_string(),
+            role: "SE".to_string(),
+        },
+        EmployeeMapping {
+            short_name: "NguyenB".to_string(),
+            full_name: "Nguyễn Thị B".to_string(),
+            role: "SE".to_string(),
+        },
+    ];
+    let template = fixture_path("template_standard.xlsx");
+
+    let result = export_report(&config, &after.summaries, &mappings, &template)
+        .expect("export after removing a user should succeed");
+
+    assert_eq!(result.employees_exported, 1);
+    assert!(result.sheet_names.iter().any(|name| name == "TimeSheet_NguyenB"));
+    assert!(!result.sheet_names.iter().any(|name| name.contains("TranA")));
+    assert!(!result.sheet_names.iter().any(|name| name.contains("Trần Văn A")));
+
+    let output_path = PathBuf::from(&result.output_path);
+    let workbook = support::xlsx_assertions::open_workbook(&output_path);
+    assert_eq!(value(&workbook, SHEET_SUMMARY, "B9"), "NguyenB");
+    assert_eq!(value(&workbook, SHEET_SUMMARY, "B10"), "");
+    let summary_xml = sheet_xml(&output_path, SHEET_SUMMARY);
+    assert!(!summary_xml.contains("Trần Văn A"));
+    assert!(!summary_xml.contains("TranA"));
 }

@@ -10,6 +10,7 @@ use worklog_lib::constants::categories::{
     CATEGORY_MAIN_WORK_LABEL, CATEGORY_OVERTIME_LABEL, CATEGORY_SUPPORT_LABEL,
     CATEGORY_WAITING_LABEL,
 };
+use worklog_lib::constants::export::output_file_name;
 use worklog_lib::excel::exporter::export_report;
 use worklog_lib::models::employee::EmployeeMapping;
 use worklog_lib::models::report::MonthlyReportConfig;
@@ -111,17 +112,17 @@ fn ten_employees_three_files_import_under_two_seconds_and_export_completes() {
         })
         .collect();
     let template = fixture_path("template_standard.xlsx");
+    let period_start = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+    let period_end = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
     let config = MonthlyReportConfig {
         year: 2026,
         month: 12,
-        period_start: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
-        period_end: NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
-        standard_days: 23,
+        period_start,
+        period_end,
         standard_daily_hours: 8.0,
         holidays: Vec::new(),
         output_dir: output_dir.to_string_lossy().into_owned(),
         template_path: Some(template.to_string_lossy().into_owned()),
-        export_date: NaiveDate::from_ymd_opt(2026, 12, 17).unwrap(),
     };
 
     let export_started = Instant::now();
@@ -130,6 +131,7 @@ fn ten_employees_three_files_import_under_two_seconds_and_export_completes() {
     let export_elapsed = export_started.elapsed();
 
     assert_eq!(result.employees_exported as usize, EMPLOYEE_COUNT);
+    assert_eq!(result.file_name, output_file_name(period_start, period_end));
     assert!(PathBuf::from(&result.output_path).exists());
     assert!(
         export_elapsed < Duration::from_secs(20),

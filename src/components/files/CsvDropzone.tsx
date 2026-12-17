@@ -1,8 +1,9 @@
 import { useEffect, useRef, type DragEvent } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
-import { Upload } from 'lucide-react';
+import { FilePlus2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { TIMELOG_MESSAGES } from '@/constants/timelog';
 import { UI_MESSAGES } from '@/constants/ui';
 
 export interface CsvDropzoneProps {
@@ -76,22 +77,24 @@ export function CsvDropzone({
 
   return (
     <div
-      className="flex flex-wrap items-center gap-2"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed border-input bg-background/60 px-3 py-2"
       onDragOver={handleDragOver}
       onDrop={handleDrop}
     >
       <Button
         variant="default"
+        size="sm"
         onClick={() => {
           void handleChooseFiles();
         }}
         disabled={disabled}
       >
-        <Upload />
+        <Upload aria-hidden="true" />
         {UI_MESSAGES.chooseCsvFiles}
       </Button>
-      <span className="text-sm text-muted-foreground">
-        {UI_MESSAGES.dropCsvHint}
+      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        <FilePlus2 className="size-3.5" aria-hidden="true" />
+        {TIMELOG_MESSAGES.dropCsvHint}
       </span>
     </div>
   );

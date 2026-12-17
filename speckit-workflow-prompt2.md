@@ -148,3 +148,13 @@ Bạn có thể lưu các prompt trên vào một file riêng (ví dụ `docs/pr
 - **Điểm dễ gây hiểu nhầm nhất** nên chốt ở `/speckit.clarify`: H5 là "số ngày làm việc thực tế" hay vẫn là "số ngày chuẩn có ghi đè"; và nút xóa nhân sự ở dải tab thực chất xóa cái gì (mapping hay dữ liệu phiên).
 - **File template gốc**: cần xác nhận bạn muốn sửa công thức trong chính file `実績稼働時間管理表_製造第二課.xlsx` hay chỉ sửa logic sinh công thức khi xuất; điều này ảnh hưởng test hash template hiện có.
 - **Quy tắc cho tương lai**: mỗi lần đổi chức năng → spec mới `003`, `004`... + ghi "Supersedes/Amends" các FR cũ; chỉ cập nhật constitution khi đổi quy tắc chung. Không sửa nội dung spec cũ đã hoàn tất (tối đa thêm 1 dòng trỏ sang spec mới).
+
+
+```text
+/speckit.implement
+Thực hiện các task từ T001 đến T006 trong tasks.md của spec 002. Chạy test/build tương ứng, dừng lại báo cáo file đã sửa để tôi review trước khi sang đợt tiếp theo.
+```
+  
+/speckit.implement Thực hiện các task từ T049 đến T053 trong tasks.md của spec 002.
+/speckit.implement Thực hiện các task từ T054 đến T063 trong tasks.md của spec 002.
+/speckit.implement Thực hiện các task từ T064 đến T071 trong tasks.md của spec 002.

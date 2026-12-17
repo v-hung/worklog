@@ -1,6 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { UI_MESSAGES } from '@/constants/ui';
+import { SETTINGS_MESSAGES } from '@/constants/settings';
+import { getRouteLabel } from '@/constants/routes';
 import type {
   DailyUserSummary,
   FileEntry,
@@ -13,44 +16,51 @@ const mocks = vi.hoisted(() => ({
     removeTimelogFile: vi.fn(),
     clearTimelogFiles: vi.fn(),
     getTimelogSession: vi.fn(),
+    removeTimelogUser: vi.fn(),
     listEmployeeMappings: vi.fn(),
     saveEmployeeMappings: vi.fn(),
+    importEmployeeMappingsCsv: vi.fn(),
+    exportEmployeeMappingsCsv: vi.fn(),
     getAppDefaults: vi.fn(),
     getHolidayConfig: vi.fn(),
     saveHolidayConfig: vi.fn(),
+    listHolidays: vi.fn(),
+    saveHolidays: vi.fn(),
+    addHoliday: vi.fn(),
+    updateHoliday: vi.fn(),
+    deleteHoliday: vi.fn(),
+    importHolidaysCsv: vi.fn(),
+    exportHolidaysCsv: vi.fn(),
     previewReportCalendar: vi.fn(),
     exportExcelReport: vi.fn(),
   },
   openDialog: vi.fn(),
+  saveDialog: vi.fn(),
   listen: vi.fn(),
 }));
 
 vi.mock('@/services/ipc', () => mocks.ipc);
 vi.mock('@tauri-apps/plugin-dialog', () => ({
   open: mocks.openDialog,
+  save: mocks.saveDialog,
 }));
 vi.mock('@tauri-apps/api/event', () => ({
   listen: mocks.listen,
 }));
 
 import App from '@/App';
-import { UI_MESSAGES } from '@/constants/ui';
 
-type TimelogSessionView = {
-  files: FileEntry[];
-  warnings: RowWarning[];
-  summaries: DailyUserSummary[];
-};
+const emptyView = { files: [], warnings: [], summaries: [] };
 
 const fileEntry: FileEntry = {
   id: 'file-1',
   fileName: 'timelog_multi_users.csv',
   path: 'C:/data/timelog_multi_users.csv',
   loadedOrder: 0,
-  rowCount: 6,
-  validRowCount: 5,
-  warningCount: 1,
-  status: 'WITH_WARNINGS',
+  rowCount: 4,
+  validRowCount: 4,
+  warningCount: 0,
+  status: 'OK',
 };
 
 const warning: RowWarning = {
@@ -62,7 +72,7 @@ const warning: RowWarning = {
   message: 'Giá trị giờ trong dòng không hợp lệ.',
 };
 
-const summary: DailyUserSummary = {
+const summaryA: DailyUserSummary = {
   user: 'Trần Văn A',
   date: '2026-12-17',
   mainWorkHours: 6.5,
@@ -73,34 +83,60 @@ const summary: DailyUserSummary = {
   comments: ['Phát triển API'],
 };
 
-const emptyView: TimelogSessionView = {
-  files: [],
-  warnings: [],
-  summaries: [],
+const summaryB: DailyUserSummary = {
+  user: 'Nguyễn Thị B',
+  date: '2026-12-18',
+  mainWorkHours: 7.25,
+  supportHours: 0,
+  waitingHours: 0,
+  overtimeHours: 0,
+  totalHours: 7.25,
+  comments: ['Phát triển báo cáo'],
 };
 
-const viewWithFile: TimelogSessionView = {
+const viewWithUsers = {
   files: [fileEntry],
   warnings: [warning],
-  summaries: [summary],
+  summaries: [summaryA, summaryB],
 };
 
-function resetLocation() {
-  window.history.replaceState(null, '', '/');
+function setLocation(hash: string) {
+  window.history.replaceState(null, '', hash);
 }
 
-describe('routing flow integration', () => {
+function dateInputs(): { start: HTMLElement; end: HTMLElement } {
+  return {
+    start: screen.getByLabelText(/từ ngày/i),
+    end: screen.getByLabelText(/đến ngày/i),
+  };
+}
+
+async function setDateRange(start: string, end: string) {
+  const inputs = dateInputs();
+  fireEvent.change(inputs.start, { target: { value: start } });
+  fireEvent.change(inputs.end, { target: { value: end } });
+  await waitFor(() => {
+    expect(inputs.start).toHaveValue(start);
+    expect(inputs.end).toHaveValue(end);
+  });
+}
+
+describe('routing flow integration (002 Settings routes)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    resetLocation();
+    setLocation('/');
     mocks.openDialog.mockResolvedValue(null);
+    mocks.saveDialog.mockResolvedValue(null);
     mocks.listen.mockResolvedValue(() => {});
     mocks.ipc.getTimelogSession.mockResolvedValue(emptyView);
     mocks.ipc.importTimelogFiles.mockResolvedValue(emptyView);
     mocks.ipc.removeTimelogFile.mockResolvedValue(emptyView);
     mocks.ipc.clearTimelogFiles.mockResolvedValue(emptyView);
+    mocks.ipc.removeTimelogUser.mockResolvedValue(emptyView);
     mocks.ipc.listEmployeeMappings.mockResolvedValue([]);
     mocks.ipc.saveEmployeeMappings.mockResolvedValue([]);
+    mocks.ipc.listHolidays.mockResolvedValue({ version: 2, holidays: [] });
+    mocks.ipc.saveHolidays.mockResolvedValue({ version: 2, holidays: [] });
     mocks.ipc.getAppDefaults.mockResolvedValue({
       templatePath: 'C:/templates/template.xlsx',
       defaultOutputDir: 'C:/output',
@@ -109,9 +145,16 @@ describe('routing flow integration', () => {
       holidays: [],
       defaultMappingsCount: 0,
     });
+    mocks.ipc.previewReportCalendar.mockResolvedValue({
+      periodStart: '2026-12-14',
+      periodEnd: '2026-12-18',
+      workingDays: 5,
+      holidayDays: 0,
+      weeks: [],
+    });
   });
 
-  it('redirects the index hash route to /timelog by default', async () => {
+  it('redirects the index route to /timelog and renders only Timelog/Settings navigation links', async () => {
     render(<App />);
 
     expect(
@@ -123,144 +166,241 @@ describe('routing flow integration', () => {
       expect(window.location.hash).toBe('#/timelog');
     });
 
-    const timelogLink = screen.getByRole('link', { name: 'Timelog' });
+    const navigation = screen.getByRole('navigation', {
+      name: UI_MESSAGES.navigationLabel,
+    });
+    const links = within(navigation).getAllByRole('link');
+    expect(links).toHaveLength(2);
+
+    const timelogLink = within(navigation).getByRole('link', {
+      name: getRouteLabel('timelog'),
+    });
+    const settingsLink = within(navigation).getByRole('link', {
+      name: getRouteLabel('settings'),
+    });
     expect(timelogLink).toHaveAttribute('aria-current', 'page');
-    expect(timelogLink.className).toContain('app-tab-active');
-    expect(screen.getByRole('link', { name: 'Nhân sự' })).not.toHaveAttribute(
-      'aria-current',
-    );
+    expect(settingsLink).not.toHaveAttribute('aria-current');
     expect(
-      screen.getByRole('link', { name: 'Xuất báo cáo' }),
-    ).not.toHaveAttribute('aria-current');
+      within(navigation).queryByRole('link', { name: /nhân sự/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(navigation).queryByRole('link', { name: /xuất báo cáo/i }),
+    ).not.toBeInTheDocument();
   });
 
-  it('navigates between routes with NavLink and updates active state', async () => {
+  it('navigates to /settings and switches between /settings/mapping and /settings/holidays', async () => {
+    render(<App />);
+    await screen.findByRole('heading', { name: UI_MESSAGES.timelogPageTitle });
+
+    const navigation = screen.getByRole('navigation', {
+      name: UI_MESSAGES.navigationLabel,
+    });
+    await userEvent.click(
+      within(navigation).getByRole('link', { name: getRouteLabel('settings') }),
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: SETTINGS_MESSAGES.pageTitle }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/settings/mapping');
+    });
+    expect(
+      screen.getByRole('link', { name: SETTINGS_MESSAGES.mappingTab }),
+    ).toHaveAttribute('aria-current', 'page');
+    expect(
+      screen.getByRole('link', { name: SETTINGS_MESSAGES.holidaysTab }),
+    ).not.toHaveAttribute('aria-current');
+
+    await userEvent.click(
+      screen.getByRole('link', { name: SETTINGS_MESSAGES.holidaysTab }),
+    );
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/settings/holidays');
+    });
+    expect(
+      screen.getByRole('link', { name: SETTINGS_MESSAGES.holidaysTab }),
+    ).toHaveAttribute('aria-current', 'page');
+    expect(
+      screen.getByRole('link', { name: SETTINGS_MESSAGES.mappingTab }),
+    ).not.toHaveAttribute('aria-current');
+    expect(
+      await screen.findByText(SETTINGS_MESSAGES.holidaysEmptyTitle),
+    ).toBeInTheDocument();
+  });
+
+  it('redirects /settings to /settings/mapping by default', async () => {
+    setLocation('/#/settings');
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', { name: SETTINGS_MESSAGES.pageTitle }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/settings/mapping');
+    });
+    expect(
+      screen.getByRole('link', { name: SETTINGS_MESSAGES.mappingTab }),
+    ).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('redirects legacy /employees to /settings/mapping without rendering the old page', async () => {
+    setLocation('/#/employees');
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', { name: SETTINGS_MESSAGES.pageTitle }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/settings/mapping');
+    });
+    expect(
+      screen.queryByRole('heading', {
+        name: UI_MESSAGES.employeesPageTitle,
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: SETTINGS_MESSAGES.mappingTab }),
+    ).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('redirects legacy /export to /timelog and never renders the removed ExportPage', async () => {
+    setLocation('/#/export');
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', {
+        name: UI_MESSAGES.timelogPageTitle,
+      }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/timelog');
+    });
+    expect(
+      screen.queryByRole('heading', {
+        name: UI_MESSAGES.exportPageTitle,
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(UI_MESSAGES.reportYearLabel),
+    ).not.toBeInTheDocument();
+  });
+
+  it('falls back to /timelog for unknown routes', async () => {
+    setLocation('/#/unknown-route');
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', {
+        name: UI_MESSAGES.timelogPageTitle,
+      }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/timelog');
+    });
+  });
+
+  it('supports keyboard activation of the header navigation links', async () => {
     render(<App />);
     await screen.findByRole('heading', {
       name: UI_MESSAGES.timelogPageTitle,
     });
-
-    await userEvent.click(screen.getByRole('link', { name: 'Nhân sự' }));
-    expect(
-      await screen.findByRole('heading', {
-        name: UI_MESSAGES.employeesPageTitle,
-      }),
-    ).toBeInTheDocument();
-    await waitFor(() => {
-      expect(window.location.hash).toBe('#/employees');
+    const navigation = screen.getByRole('navigation', {
+      name: UI_MESSAGES.navigationLabel,
     });
-    expect(screen.getByRole('link', { name: 'Nhân sự' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    expect(screen.getByRole('link', { name: 'Timelog' })).not.toHaveAttribute(
-      'aria-current',
-    );
-
-    await userEvent.click(screen.getByRole('link', { name: 'Xuất báo cáo' }));
-    expect(
-      await screen.findByRole('heading', {
-        name: UI_MESSAGES.exportPageTitle,
-      }),
-    ).toBeInTheDocument();
-    await waitFor(() => {
-      expect(window.location.hash).toBe('#/export');
+    const timelogLink = within(navigation).getByRole('link', {
+      name: getRouteLabel('timelog'),
     });
-    expect(
-      screen.getByRole('link', { name: 'Xuất báo cáo' }),
-    ).toHaveAttribute('aria-current', 'page');
-
-    await userEvent.click(screen.getByRole('link', { name: 'Timelog' }));
+    const settingsLink = within(navigation).getByRole('link', {
+      name: getRouteLabel('settings'),
+    });
+    timelogLink.focus();
+    const user = userEvent.setup();
+    await user.tab();
+    expect(settingsLink).toHaveFocus();
+    await user.keyboard('{Enter}');
     expect(
       await screen.findByRole('heading', {
-        name: UI_MESSAGES.timelogPageTitle,
+        name: SETTINGS_MESSAGES.pageTitle,
       }),
     ).toBeInTheDocument();
     await waitFor(() => {
-      expect(window.location.hash).toBe('#/timelog');
+      expect(window.location.hash).toBe('#/settings/mapping');
     });
   });
 
-  it('falls back to /timelog for unknown routes', async () => {
-    window.history.replaceState(null, '', '/#/unknown-route');
-    render(<App />);
-
-    expect(
-      await screen.findByRole('heading', {
-        name: UI_MESSAGES.timelogPageTitle,
-      }),
-    ).toBeInTheDocument();
-    await waitFor(() => {
-      expect(window.location.hash).toBe('#/timelog');
-    });
-  });
-
-  it('keeps the CSV session across route changes and shares it with ExportPage', async () => {
+  it('preserves loaded files, warnings, summaries, dateRange and selectedUser across Timelog <-> Settings and rehydrates once', async () => {
     mocks.openDialog.mockResolvedValueOnce(['C:/data/timelog_multi_users.csv']);
-    mocks.ipc.importTimelogFiles.mockResolvedValueOnce(viewWithFile);
-    mocks.ipc.getTimelogSession.mockResolvedValueOnce(emptyView);
+    mocks.ipc.importTimelogFiles.mockResolvedValueOnce(viewWithUsers);
 
     render(<App />);
+    await screen.findByRole('heading', { name: UI_MESSAGES.timelogPageTitle });
+
+    await waitFor(() => {
+      expect(mocks.ipc.getTimelogSession).toHaveBeenCalledTimes(1);
+    });
 
     const chooseButton = await screen.findByRole('button', {
-      name: UI_MESSAGES.chooseCsvFiles,
+      name: /chọn.*csv/i,
     });
     await waitFor(() => expect(chooseButton).toBeEnabled());
-    expect(mocks.ipc.getTimelogSession).toHaveBeenCalledTimes(1);
-
     await userEvent.click(chooseButton);
+
     await waitFor(() => {
       expect(mocks.ipc.importTimelogFiles).toHaveBeenCalledWith([
         'C:/data/timelog_multi_users.csv',
       ]);
     });
-    expect(
-      await screen.findByText('timelog_multi_users.csv'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Trần Văn A')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(2));
     expect(
       screen.getByText('Giá trị giờ trong dòng không hợp lệ.'),
     ).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('link', { name: 'Nhân sự' }));
+    await setDateRange('2026-12-14', '2026-12-18');
+
+    const userBTab = screen.getAllByRole('tab', {
+      name: /Nguyễn Thị B/,
+    })[0];
+    await userEvent.click(userBTab);
+    await waitFor(() => {
+      expect(userBTab).toHaveAttribute('aria-selected', 'true');
+    });
+    expect(await screen.findByText('Phát triển báo cáo')).toBeInTheDocument();
+
+    const navigation = screen.getByRole('navigation', {
+      name: UI_MESSAGES.navigationLabel,
+    });
+    await userEvent.click(
+      within(navigation).getByRole('link', { name: getRouteLabel('settings') }),
+    );
     expect(
-      await screen.findByRole('heading', {
-        name: UI_MESSAGES.employeesPageTitle,
-      }),
+      await screen.findByRole('heading', { name: SETTINGS_MESSAGES.pageTitle }),
     ).toBeInTheDocument();
+
+    await userEvent.click(
+      within(navigation).getByRole('link', { name: getRouteLabel('timelog') }),
+    );
     expect(
-      screen.queryByText('timelog_multi_users.csv'),
+      await screen.findByRole('heading', { name: UI_MESSAGES.timelogPageTitle }),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getAllByText('timelog_multi_users.csv').length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByText('Giá trị giờ trong dòng không hợp lệ.'),
+    ).toBeInTheDocument();
+    const inputs = dateInputs();
+    expect(inputs.start).toHaveValue('2026-12-14');
+    expect(inputs.end).toHaveValue('2026-12-18');
+    const selectedTab = screen.getByRole('tab', {
+      name: /Nguyễn Thị B/,
+    });
+    expect(selectedTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Phát triển báo cáo')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Phát triển API'),
     ).not.toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('link', { name: 'Xuất báo cáo' }));
-    expect(
-      await screen.findByRole('heading', {
-        name: UI_MESSAGES.exportPageTitle,
-      }),
-    ).toBeInTheDocument();
-    expect(
-      await screen.findByText(
-        new RegExp(`${UI_MESSAGES.sessionFilesLabel}:\\s*1`),
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        new RegExp(`${UI_MESSAGES.sessionSummariesLabel}:\\s*1`),
-      ),
-    ).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('link', { name: 'Timelog' }));
-    expect(
-      await screen.findByRole('heading', {
-        name: UI_MESSAGES.timelogPageTitle,
-      }),
-    ).toBeInTheDocument();
-    expect(screen.getByText('timelog_multi_users.csv')).toBeInTheDocument();
-    expect(screen.getByText('Trần Văn A')).toBeInTheDocument();
-    expect(
-      screen.getByText('Giá trị giờ trong dòng không hợp lệ.'),
-    ).toBeInTheDocument();
     expect(mocks.ipc.getTimelogSession).toHaveBeenCalledTimes(1);
-    expect(mocks.ipc.importTimelogFiles).toHaveBeenCalledTimes(1);
   });
 });

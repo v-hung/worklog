@@ -101,6 +101,9 @@ export const UI_MESSAGES = {
   calendarDayColumn: 'Ngày',
   calendarNoPreview: 'Bấm "Xem trước lịch" để xem lưới tuần/ngày.',
   exportResultTitle: 'Kết quả xuất báo cáo',
+  exportFolderDialogTitle: 'Chọn thư mục lưu báo cáo',
+  exportSuccessTitle: 'Tải báo cáo thành công',
+  exportSuccessMessage: 'Tệp đã được lưu tại:',
   exportFileName: 'Tệp đã tạo',
   exportOutputPath: 'Đường dẫn',
   exportSheets: 'Danh sách sheet',
@@ -110,6 +113,25 @@ export const UI_MESSAGES = {
   exportNoWarnings: 'Không có cảnh báo.',
   reportConfigInvalid: 'Cấu hình báo cáo không hợp lệ. Vui lòng kiểm tra lại.',
   reportNoConfig: 'Chưa tải được cấu hình báo cáo.',
+  unsavedChanges: 'Có thay đổi chưa được lưu.',
+  csvErrorsTitle: 'Lỗi dữ liệu CSV',
+  timelogToolbarHintReady: 'Sẵn sàng xuất báo cáo.',
+  timelogPersonnelCountLabel: 'Nhân sự trong phiên',
+  timelogDateRangeLabel: 'Khoảng ngày báo cáo',
+} as const;
+
+export const SUMMARY_RECORDS_COUNT = (count: number): string =>
+  `${count} bản ghi`;
+
+export const REPORT_VALIDATION_MESSAGES = {
+  yearRange: 'Năm báo cáo phải trong khoảng 2000..9999.',
+  monthRange: 'Tháng báo cáo phải trong khoảng 1..12.',
+  periodStartInvalid: 'Ngày bắt đầu kỳ không hợp lệ.',
+  periodEndInvalid: 'Ngày kết thúc kỳ không hợp lệ.',
+  periodReversed: 'Ngày bắt đầu kỳ phải nhỏ hơn hoặc bằng ngày kết thúc.',
+  standardDailyHoursPositive: 'Giờ chuẩn/ngày phải là số lớn hơn 0.',
+  holidayDateInvalid: (value: string) => `Ngày lễ không hợp lệ: ${value}`,
+  outputDirRequired: 'Thư mục đích không được để trống.',
 } as const;
 
 export const FILE_STATUS_LABELS: Record<FileStatus, string> = {
@@ -132,13 +154,17 @@ export const APP_ERROR_MESSAGES: Record<AppErrorCode, string> = {
   CSV_READ_FAILED: 'Không thể đọc tệp CSV. Vui lòng kiểm tra tệp và thử lại.',
   CSV_MISSING_COLUMNS:
     'Tệp CSV thiếu một hoặc nhiều cột bắt buộc (Date, User, Issue, Comment, Hours).',
+  CSV_IMPORT_INVALID:
+    'Tệp CSV cấu hình không hợp lệ. Vui lòng kiểm tra lỗi theo dòng và cột rồi thử lại.',
+  CSV_EXPORT_FAILED:
+    'Không thể ghi tệp CSV cấu hình. Vui lòng kiểm tra thư mục đích và thử lại.',
   MAPPING_INVALID: 'Danh sách ánh xạ nhân sự không hợp lệ. Vui lòng kiểm tra lại.',
   CONFIG_IO_ERROR: 'Không thể đọc hoặc ghi tệp cấu hình. Vui lòng thử lại.',
   HOLIDAY_CONFIG_INVALID: 'Danh sách ngày lễ không hợp lệ. Vui lòng kiểm tra định dạng ngày.',
   INVALID_REPORT_CONFIG: 'Cấu hình báo cáo không hợp lệ. Vui lòng kiểm tra kỳ báo cáo.',
   TEMPLATE_NOT_FOUND: 'Không tìm thấy tệp mẫu Excel. Vui lòng kiểm tra lại đường dẫn.',
   TEMPLATE_INVALID: 'Tệp mẫu Excel không hợp lệ hoặc thiếu cấu trúc bắt buộc.',
-  NO_EMPLOYEES_IN_PERIOD: 'Không có nhân sự nào có dữ liệu hợp lệ trong kỳ báo cáo.',
+  NO_EMPLOYEES_IN_PERIOD: 'Chưa có nhân sự nào trong phiên làm việc. Vui lòng nạp tệp timelog trước khi xuất.',
   OUTPUT_DIR_NOT_WRITABLE:
     'Không thể ghi vào thư mục đích. Vui lòng chọn thư mục khác.',
   OUTPUT_WRITE_FAILED: 'Không thể ghi tệp báo cáo. Vui lòng thử lại.',
@@ -148,6 +174,16 @@ export const APP_ERROR_MESSAGES: Record<AppErrorCode, string> = {
   FILE_NOT_FOUND: 'Không tìm thấy tệp trong phiên làm việc hiện tại.',
   INTERNAL_ERROR: 'Đã xảy ra lỗi nội bộ. Vui lòng thử lại.',
 };
+
+/**
+ * Mẫu hiển thị chi tiết lỗi `CsvRowError` khi import CSV cấu hình.
+ * `{line}` là số dòng 1-based (tính cả header); `line = 0` là lỗi mức tệp.
+ */
+export const CSV_ROW_ERROR_FORMATS = {
+  withColumn: 'Dòng {line}, cột {column}: {reason}',
+  withoutColumn: 'Dòng {line}: {reason}',
+  fileLevel: 'Tệp: {reason}',
+} as const;
 
 /**
  * Thông điệp tiếng Việt cho mọi mã cảnh báo dòng/tệp.

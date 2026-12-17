@@ -7,12 +7,11 @@ use std::path::Path;
 use chrono::NaiveDate;
 
 use crate::constants::excel_layout::dashboard::dashboard_member_last_row;
-use crate::constants::export::{
-    OUTPUT_BASE_STEM, OUTPUT_DATE_CHRONO_FORMAT, OUTPUT_EXTENSION,
-};
+use crate::constants::export::{output_file_name, NO_EMPLOYEES_IN_SESSION_MESSAGE};
 use crate::constants::sheets::{SHEET_DASHBOARD, SHEET_SUMMARY, SHEET_TIMESHEET_TEMPLATE};
 use crate::error::{AppError, AppErrorCode};
 use crate::excel::dashboard_writer::write_dashboard;
+use crate::excel::formula_normalizer::normalize_workbook;
 use crate::excel::recalculator::recalculate_workbook;
 use crate::excel::summary_writer::write_summary;
 use crate::excel::template_validator::load_and_validate_template;
@@ -72,6 +71,9 @@ fn absolute_display_path(path: &Path) -> String {
 }
 
 /// Build all period summaries in deterministic user order.
+///
+/// Every user present in the session is exported, even when they have no
+/// timelog rows inside the selected period; their days are then zero-filled.
 fn build_employee_summaries(
     config: &MonthlyReportConfig,
     calendar: &crate::models::report::ReportCalendar,
@@ -80,18 +82,16 @@ fn build_employee_summaries(
 ) -> Result<(Vec<EmployeePeriodSummary>, Vec<crate::models::file::RowWarning>), AppError> {
     let mut grouped: BTreeMap<String, HashMap<NaiveDate, &DailyUserSummary>> = BTreeMap::new();
     for summary in summaries {
+        let by_date = grouped.entry(summary.user.clone()).or_default();
         if summary.date >= config.period_start && summary.date <= config.period_end {
-            grouped
-                .entry(summary.user.clone())
-                .or_default()
-                .insert(summary.date, summary);
+            by_date.insert(summary.date, summary);
         }
     }
 
     if grouped.is_empty() {
         return Err(AppError::new(
             AppErrorCode::NoEmployeesInPeriod,
-            "Không có nhân sự nào có dữ liệu hợp lệ trong kỳ báo cáo.",
+            NO_EMPLOYEES_IN_SESSION_MESSAGE,
         ));
     }
 
@@ -160,7 +160,7 @@ pub fn export_report(
     for employee in &employees {
         write_timesheet(&mut workbook, employee, &calendar)?;
     }
-    write_summary(&mut workbook, config, &employees)?;
+    write_summary(&mut workbook, config, &employees, &calendar)?;
     write_dashboard(&mut workbook, employees.len() as u32)?;
 
     if workbook.sheet_by_name(SHEET_TIMESHEET_TEMPLATE).is_ok() {
@@ -184,6 +184,10 @@ pub fn export_report(
     debug_assert!(sheet_names.first().map(String::as_str) == Some(SHEET_SUMMARY));
     debug_assert!(sheet_names.get(1).map(String::as_str) == Some(SHEET_DASHBOARD));
 
+    // Normalize any legacy fixed total ranges on the in-memory copy before
+    // recalculation; the template file on disk is never modified.
+    normalize_workbook(&mut workbook);
+
     let recalc = recalculate_workbook(&workbook)?;
 
     let mut generated_bytes = Vec::new();
@@ -204,11 +208,7 @@ pub fn export_report(
         last_member_row,
     )?;
 
-    let base_file_name = format!(
-        "{OUTPUT_BASE_STEM}-{}.{}",
-        config.export_date.format(OUTPUT_DATE_CHRONO_FORMAT),
-        OUTPUT_EXTENSION
-    );
+    let base_file_name = output_file_name(config.period_start, config.period_end);
     let published = publish_unique_file(&output_dir, &base_file_name, &final_bytes)?;
 
     Ok(ExportResult {

@@ -317,7 +317,12 @@ pub fn parse_csv_bytes(
             continue;
         };
 
-        let comment = field(comment_index).trim().to_string();
+        // Normalize CRLF/CR inside quoted multiline comments so comments keep
+        // consistent `\n` line separators regardless of the CSV file's EOL.
+        let comment = field(comment_index)
+            .replace("\r\n", "\n")
+            .replace('\r', "\n");
+        let comment = comment.trim().to_string();
 
         rows.push(TimelogRow {
             source_file_id: file_id.to_string(),

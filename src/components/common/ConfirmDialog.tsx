@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -12,6 +13,7 @@ import { Button } from './Button';
 
 export interface ConfirmDialogProps {
   open: boolean;
+  modal?: boolean;
   title?: ReactNode;
   message: ReactNode;
   confirmLabel?: string;
@@ -23,6 +25,7 @@ export interface ConfirmDialogProps {
 
 export function ConfirmDialog({
   open,
+  modal = true,
   title = UI_MESSAGES.confirmTitle,
   message,
   confirmLabel = UI_MESSAGES.confirm,
@@ -31,25 +34,49 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Enter' || confirming) {
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (target?.tagName === 'BUTTON' || target?.tagName === 'A') {
+      return;
+    }
+    event.preventDefault();
+    onConfirm();
+  };
+
   return (
     <Dialog
       open={open}
+      modal={modal}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) {
+        if (!nextOpen && !confirming) {
           onCancel();
         }
       }}
     >
-      <DialogContent>
+      <DialogContent showCloseButton={false} onKeyDown={handleKeyDown}>
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            <AlertTriangle
+              className="size-5 text-destructive"
+              aria-hidden="true"
+            />
+            {title}
+          </DialogTitle>
           <DialogDescription>{message}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="secondary" onClick={onCancel} disabled={confirming}>
             {cancelLabel}
           </Button>
-          <Button variant="danger" onClick={onConfirm} disabled={confirming}>
+          <Button
+            variant="danger"
+            onClick={onConfirm}
+            disabled={confirming}
+            autoFocus
+          >
             {confirming ? UI_MESSAGES.processing : confirmLabel}
           </Button>
         </DialogFooter>

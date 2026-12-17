@@ -7,9 +7,12 @@ use std::path::PathBuf;
 
 use chrono::NaiveDate;
 use worklog_lib::constants::excel_layout::timesheet::*;
+use worklog_lib::constants::export::output_file_name;
 use worklog_lib::constants::sheets::*;
 use worklog_lib::error::{AppErrorCode, WarningCode};
 use worklog_lib::excel::exporter::export_report;
+use worklog_lib::excel::recalculator::{recalculate_workbook, EvaluatedValue};
+use worklog_lib::excel::workbook_utils::{insert_rows_safe, remove_rows_safe};
 use worklog_lib::models::employee::EmployeeMapping;
 use worklog_lib::models::report::MonthlyReportConfig;
 use worklog_lib::services::session_store::SessionStore;
@@ -31,12 +34,10 @@ fn base_config(output_dir: PathBuf, holidays: Vec<NaiveDate>) -> MonthlyReportCo
         month: 12,
         period_start: date(2026, 12, 14),
         period_end: date(2026, 12, 18),
-        standard_days: 5,
         standard_daily_hours: 8.0,
         holidays,
         output_dir: output_dir.to_string_lossy().into_owned(),
         template_path: Some(fixture_path("template_standard.xlsx").to_string_lossy().into_owned()),
-        export_date: date(2026, 12, 17),
     }
 }
 
@@ -70,7 +71,11 @@ fn export_generates_sheets_formulas_holiday_fill_and_chart() {
     let result = export_report(&config, &summaries, &mappings(), &template).expect("export succeeds");
 
     assert_eq!(file_fingerprint(&template), template_before, "template must be untouched");
-    assert_eq!(result.file_name, "実績稼働時間管理表_製造第二課-20261217.xlsx");
+    assert_eq!(
+        result.file_name,
+        output_file_name(date(2026, 12, 14), date(2026, 12, 18))
+    );
+    assert_eq!(result.file_name, "実績稼働時間管理表_製造第二課-20261214-20261218.xlsx");
     assert_eq!(result.employees_exported, 2);
     assert_eq!(result.sheet_names, vec![
         SHEET_SUMMARY.to_string(),
@@ -99,9 +104,10 @@ fn export_generates_sheets_formulas_holiday_fill_and_chart() {
     );
     assert!(!sheet_names.contains(&SHEET_TIMESHEET_TEMPLATE));
 
-    // Summary metadata.
+    // Summary metadata: H5 is the calendar's working_days (5 weekdays minus
+    // the Wednesday 12/16 holiday = 4), never a manual standard_days value.
     assert_eq!(value(&workbook, SHEET_SUMMARY, "H4"), "2026/12/14->2026/12/18");
-    assert_close(number(&workbook, SHEET_SUMMARY, "H5"), 5.0);
+    assert_close(number(&workbook, SHEET_SUMMARY, "H5"), 4.0);
     assert_eq!(value(&workbook, SHEET_SUMMARY, "L4"), "2名");
     assert_close(number(&workbook, SHEET_SUMMARY, "C5"), 8.0);
 
@@ -189,10 +195,18 @@ fn export_generates_sheets_formulas_holiday_fill_and_chart() {
     assert!(workbook_xml.contains("fullCalcOnLoad=\"1\""));
     let summary_xml = sheet_xml(&output_path, SHEET_SUMMARY);
     assert!(summary_xml.contains("conditionalFormatting"));
-    assert!(summary_xml.contains("<v>36.25</v>"));
-    assert!(summary_xml.contains("<v>34</v>"));
-    assert!(!summary_xml.contains("#REF!"));
-    assert!(!summary_xml.contains("#DIV/0!"));
+    // Cached values: D9 = 4*8-6 = 26, D10 = 4*8-3.75 = 28.25, total 54.25.
+    assert!(summary_xml.contains("<v>28.25</v>"));
+    assert!(summary_xml.contains("<v>26</v>"));
+    assert!(summary_xml.contains("<v>54.25</v>"));
+    let timesheet_xml = sheet_xml(&output_path, ts);
+    for error_text in ["#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A"] {
+        assert!(!summary_xml.contains(error_text), "summary has {error_text}");
+        assert!(
+            !timesheet_xml.contains(error_text),
+            "timesheet has {error_text}"
+        );
+    }
 
     // Cached values can also be read back through the workbook library in
     // data-only style by checking the injected XML above; also confirm the
@@ -209,7 +223,6 @@ fn export_supports_custom_daily_hours_and_many_employees_beyond_template_rows() 
     config.standard_daily_hours = 7.5;
     config.period_start = date(2026, 12, 14);
     config.period_end = date(2026, 12, 14);
-    config.standard_days = 1;
 
     let mut summaries = Vec::new();
     for index in 1..=10 {
@@ -281,6 +294,113 @@ fn export_supports_custom_daily_hours_and_many_employees_beyond_template_rows() 
     assert!(summary_xml.contains("<v>6.5</v>"));
 }
 
+#[test]
+fn h5_uses_calendar_working_days_for_weekends_holidays_and_all_holiday_periods() {
+    let summaries = fixture_summaries();
+    let mappings = mappings();
+    let template = fixture_path("template_standard.xlsx");
+
+    let cases: [(&str, NaiveDate, NaiveDate, Vec<NaiveDate>, f64); 4] = [
+        // Weekend-only days are not counted as working days.
+        ("weekend period", date(2026, 12, 12), date(2026, 12, 18), vec![], 5.0),
+        // Weekday holiday removes one day; weekend holidays are not subtracted.
+        (
+            "weekday + weekend holidays",
+            date(2026, 12, 12),
+            date(2026, 12, 18),
+            vec![date(2026, 12, 12), date(2026, 12, 13), date(2026, 12, 16)],
+            4.0,
+        ),
+        // Multiple/duplicate weekday holidays each subtract once.
+        (
+            "multiple holidays",
+            date(2026, 12, 14),
+            date(2026, 12, 18),
+            vec![
+                date(2026, 12, 14),
+                date(2026, 12, 15),
+                date(2026, 12, 16),
+                date(2026, 12, 16),
+            ],
+            2.0,
+        ),
+        // Entire period is holidays -> H5 = 0, never negative.
+        (
+            "all holiday period",
+            date(2026, 12, 14),
+            date(2026, 12, 18),
+            (14..=18).map(|day| date(2026, 12, day)).collect(),
+            0.0,
+        ),
+    ];
+
+    for (label, start, end, holidays, expected_h5) in cases {
+        let output_dir = tempfile::tempdir().unwrap();
+        let mut config = base_config(output_dir.path().to_path_buf(), holidays);
+        config.period_start = start;
+        config.period_end = end;
+
+        let result = export_report(&config, &summaries, &mappings, &template)
+            .unwrap_or_else(|err| panic!("{label}: export failed: {err:?}"));
+        assert_eq!(result.file_name, output_file_name(start, end), "{label}");
+
+        let workbook = open_workbook(&PathBuf::from(&result.output_path));
+        assert_close(number(&workbook, SHEET_SUMMARY, "H5"), expected_h5);
+        assert_eq!(
+            value(&workbook, SHEET_SUMMARY, "H4"),
+            format!(
+                "{}->{}",
+                start.format("%Y/%m/%d"),
+                end.format("%Y/%m/%d")
+            ),
+            "{label}"
+        );
+    }
+}
+
+#[test]
+fn inserting_and_removing_summary_rows_updates_dynamic_total_and_recalc() {
+    let output_dir = tempfile::tempdir().unwrap();
+    let template = fixture_path("template_standard.xlsx");
+    let config = base_config(output_dir.path().to_path_buf(), vec![date(2026, 12, 16)]);
+    let summaries = fixture_summaries();
+
+    let result = export_report(&config, &summaries, &mappings(), &template).unwrap();
+    let mut workbook = open_workbook(&PathBuf::from(&result.output_path));
+    assert_eq!(formula(&workbook, SHEET_SUMMARY, "D11"), "SUM(D9:D10)");
+
+    // Simulate inserting one data row above the total row. The library shifts
+    // the total formula to row 12 and expands it to SUM(D9:D11).
+    {
+        let summary = workbook.sheet_by_name_mut(SHEET_SUMMARY).unwrap();
+        insert_rows_safe(summary, 10, 1);
+        summary.cell_mut("D10").set_value_number(4.0);
+    }
+    assert_eq!(formula(&workbook, SHEET_SUMMARY, "D12"), "SUM(D9:D11)");
+    let recalculated = recalculate_workbook(&workbook).unwrap();
+    let total_after_insert = recalculated
+        .values
+        .get(&(SHEET_SUMMARY.to_string(), 4, 12))
+        .and_then(EvaluatedValue::as_number)
+        .expect("total row D12 must have a cached numeric value");
+    // D9 = 4*8-6 = 26, inserted D10 = 4, D11 = 4*8-3.75 = 28.25 -> 58.25.
+    assert_close(total_after_insert, 58.25);
+
+    // Removing the inserted row restores the formula and the recalculated sum.
+    {
+        let summary = workbook.sheet_by_name_mut(SHEET_SUMMARY).unwrap();
+        remove_rows_safe(summary, 10, 1);
+    }
+    assert_eq!(formula(&workbook, SHEET_SUMMARY, "D11"), "SUM(D9:D10)");
+    let recalculated = recalculate_workbook(&workbook).unwrap();
+    let total_after_remove = recalculated
+        .values
+        .get(&(SHEET_SUMMARY.to_string(), 4, 11))
+        .and_then(EvaluatedValue::as_number)
+        .expect("total row D11 must have a cached numeric value");
+    assert_close(total_after_remove, 54.25);
+}
+
 fn sheet_name_for(user: &str) -> String {
     timesheet_sheet_name(
         &worklog_lib::services::employee_resolver::sanitize_sheet_name(user),
@@ -296,8 +416,8 @@ fn export_second_time_gets_suffix_and_errors_for_empty_employees_or_bad_template
 
     let first = export_report(&config, &summaries, &mappings(), &template).unwrap();
     let second = export_report(&config, &summaries, &mappings(), &template).unwrap();
-    assert_eq!(first.file_name, "実績稼働時間管理表_製造第二課-20261217.xlsx");
-    assert_eq!(second.file_name, "実績稼働時間管理表_製造第二課-20261217(1).xlsx");
+    assert_eq!(first.file_name, "実績稼働時間管理表_製造第二課-20261214-20261218.xlsx");
+    assert_eq!(second.file_name, "実績稼働時間管理表_製造第二課-20261214-20261218(1).xlsx");
     assert_ne!(first.output_path, second.output_path);
 
     let empty_config = base_config(output_dir.path().to_path_buf(), vec![]);
@@ -317,4 +437,54 @@ fn export_second_time_gets_suffix_and_errors_for_empty_employees_or_bad_template
     bad_output.output_dir = output_dir.path().join("missing-dir").to_string_lossy().into_owned();
     let error = export_report(&bad_output, &summaries, &mappings(), &template).unwrap_err();
     assert_eq!(error.code, AppErrorCode::OUTPUT_DIR_NOT_WRITABLE);
+}
+
+#[test]
+fn changing_holiday_configuration_between_exports_updates_h5_without_touching_templates() {
+    let output_dir = tempfile::tempdir().unwrap();
+    let template = fixture_path("template_standard.xlsx");
+    let resource_template = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("resources")
+        .join("templates")
+        .join(worklog_lib::constants::export::TEMPLATE_FILE_NAME);
+    let template_before = file_fingerprint(&template);
+    let resource_before = file_fingerprint(&resource_template);
+    let summaries = fixture_summaries();
+
+    // First export: no holidays -> H5 = 5 weekdays.
+    let config_without_holiday =
+        base_config(output_dir.path().to_path_buf(), vec![]);
+    let first =
+        export_report(&config_without_holiday, &summaries, &mappings(), &template).unwrap();
+    let first_book = open_workbook(&PathBuf::from(&first.output_path));
+    assert_close(number(&first_book, SHEET_SUMMARY, "H5"), 5.0);
+
+    // Second export with a weekday holiday -> H5 = 4, suffixed name, intact old file.
+    let config_with_holiday = base_config(
+        output_dir.path().to_path_buf(),
+        vec![date(2026, 12, 16)],
+    );
+    let second =
+        export_report(&config_with_holiday, &summaries, &mappings(), &template).unwrap();
+    assert!(second.file_name.ends_with("-20261214-20261218(1).xlsx"));
+    assert_ne!(first.output_path, second.output_path);
+    assert!(PathBuf::from(&first.output_path).exists());
+    let second_book = open_workbook(&PathBuf::from(&second.output_path));
+    assert_close(number(&second_book, SHEET_SUMMARY, "H5"), 4.0);
+
+    // Third export with an all-holiday period -> H5 = 0.
+    let mut config_all_holidays = base_config(
+        output_dir.path().to_path_buf(),
+        (14..=18).map(|day| date(2026, 12, day)).collect(),
+    );
+    config_all_holidays.period_start = date(2026, 12, 14);
+    config_all_holidays.period_end = date(2026, 12, 18);
+    let third =
+        export_report(&config_all_holidays, &summaries, &mappings(), &template).unwrap();
+    let third_book = open_workbook(&PathBuf::from(&third.output_path));
+    assert_close(number(&third_book, SHEET_SUMMARY, "H5"), 0.0);
+
+    // Both the standard fixture and the resource template remain byte-identical.
+    assert_eq!(file_fingerprint(&template), template_before);
+    assert_eq!(file_fingerprint(&resource_template), resource_before);
 }

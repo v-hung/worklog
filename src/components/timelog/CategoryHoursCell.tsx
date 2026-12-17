@@ -1,5 +1,6 @@
 export interface CategoryHoursCellProps {
   hours: number;
+  emphasize?: boolean;
 }
 
 function formatHours(hours: number): string {
@@ -12,6 +13,19 @@ function formatHours(hours: number): string {
   return hours.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
 }
 
-export function CategoryHoursCell({ hours }: CategoryHoursCellProps) {
-  return <span className="tabular-nums">{formatHours(hours)}</span>;
+export function CategoryHoursCell({
+  hours,
+  emphasize = false,
+}: CategoryHoursCellProps) {
+  return (
+    <span
+      className={
+        emphasize
+          ? 'font-semibold tabular-nums text-foreground'
+          : 'tabular-nums text-foreground/90'
+      }
+    >
+      {formatHours(hours)}
+    </span>
+  );
 }

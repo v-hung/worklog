@@ -1,18 +1,23 @@
-import { useCallback, useState } from 'react';
-import { APP_ERROR_MESSAGES, UI_MESSAGES } from '@/constants/ui';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  APP_ERROR_MESSAGES,
+  REPORT_VALIDATION_MESSAGES,
+  UI_MESSAGES,
+} from '@/constants/ui';
+import { useTimelogSession } from '@/context/TimelogSessionContext';
 import type {
   AppDefaults,
   ExportResult,
-  HolidayConfig,
   MonthlyReportConfig_Deserialize,
   ReportCalendar,
 } from '@/models/generated/bindings';
+import type { DateRange } from '@/models/ui';
 import { mapAppError } from '@/services/errorMapper';
 import {
   exportExcelReport,
   getAppDefaults,
+  listHolidays,
   previewReportCalendar,
-  saveHolidayConfig,
 } from '@/services/ipc';
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -36,7 +41,7 @@ export function isValidIsoDate(value: string): boolean {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) {
+  if (year < 1 || month < 1 || month > 12 || day < 1) {
     return false;
   }
   const days = daysInMonth(year, month);
@@ -49,67 +54,71 @@ export function validateReportConfig(
 ): string[] {
   const errors: string[] = [];
   if (!Number.isInteger(config.year) || config.year < 2000 || config.year > 9999) {
-    errors.push('Năm báo cáo phải trong khoảng 2000..9999.');
+    errors.push(REPORT_VALIDATION_MESSAGES.yearRange);
   }
   if (!Number.isInteger(config.month) || config.month < 1 || config.month > 12) {
-    errors.push('Tháng báo cáo phải trong khoảng 1..12.');
+    errors.push(REPORT_VALIDATION_MESSAGES.monthRange);
   }
   if (!isValidIsoDate(config.periodStart)) {
-    errors.push('Ngày bắt đầu kỳ không hợp lệ.');
+    errors.push(REPORT_VALIDATION_MESSAGES.periodStartInvalid);
   }
   if (!isValidIsoDate(config.periodEnd)) {
-    errors.push('Ngày kết thúc kỳ không hợp lệ.');
+    errors.push(REPORT_VALIDATION_MESSAGES.periodEndInvalid);
   }
   if (
     isValidIsoDate(config.periodStart) &&
     isValidIsoDate(config.periodEnd) &&
     config.periodStart > config.periodEnd
   ) {
-    errors.push('Ngày bắt đầu kỳ phải nhỏ hơn hoặc bằng ngày kết thúc.');
-  }
-  if (!Number.isFinite(config.standardDays) || config.standardDays < 1) {
-    errors.push('Số ngày chuẩn phải lớn hơn hoặc bằng 1.');
+    errors.push(REPORT_VALIDATION_MESSAGES.periodReversed);
   }
   if (
     !Number.isFinite(config.standardDailyHours) ||
     config.standardDailyHours <= 0
   ) {
-    errors.push('Giờ chuẩn/ngày phải là số lớn hơn 0.');
+    errors.push(REPORT_VALIDATION_MESSAGES.standardDailyHoursPositive);
   }
   for (const holiday of config.holidays) {
     if (!isValidIsoDate(holiday)) {
-      errors.push(`Ngày lễ không hợp lệ: ${holiday}`);
+      errors.push(REPORT_VALIDATION_MESSAGES.holidayDateInvalid(holiday));
     }
   }
-  if (!isValidIsoDate(config.exportDate)) {
-    errors.push('Ngày xuất báo cáo không hợp lệ.');
-  }
   if (requireOutputDir && !config.outputDir.trim()) {
-    errors.push('Thư mục đích không được để trống.');
+    errors.push(REPORT_VALIDATION_MESSAGES.outputDirRequired);
   }
   return errors;
 }
 
-function initialConfigFromDefaults(
+function resolveYearMonth(
+  start: string,
   defaults: AppDefaults,
+): { year: number; month: number } {
+  const source = isValidIsoDate(start)
+    ? start
+    : isValidIsoDate(defaults.exportDate)
+      ? defaults.exportDate
+      : new Date().toISOString().slice(0, 10);
+  return {
+    year: Number(source.slice(0, 4)),
+    month: Number(source.slice(5, 7)),
+  };
+}
+
+function buildReportConfig(
+  defaults: AppDefaults,
+  dateRange: DateRange,
+  holidays: string[],
 ): MonthlyReportConfig_Deserialize {
-  const datePart = isValidIsoDate(defaults.exportDate)
-    ? defaults.exportDate
-    : new Date().toISOString().slice(0, 10);
-  const year = Number(datePart.slice(0, 4));
-  const month = Number(datePart.slice(5, 7));
-  const days = daysInMonth(year, month) || 30;
+  const { year, month } = resolveYearMonth(dateRange.start, defaults);
   return {
     year,
     month,
-    periodStart: isoDate(year, month, 1),
-    periodEnd: isoDate(year, month, days),
-    standardDays: days,
+    periodStart: dateRange.start,
+    periodEnd: dateRange.end,
     standardDailyHours: defaults.standardDailyHours,
-    holidays: [...defaults.holidays],
+    holidays: [...holidays],
     outputDir: defaults.defaultOutputDir,
     templatePath: defaults.templatePath || null,
-    exportDate: datePart,
   };
 }
 
@@ -121,21 +130,20 @@ export interface UseReportConfigResult {
   loading: boolean;
   previewing: boolean;
   exporting: boolean;
-  savingHolidays: boolean;
   error: string | null;
   errorCode: string | null;
   clearError: () => void;
   loadDefaults: () => Promise<void>;
-  changeMonth: (year: number, month: number) => void;
-  updateConfig: (patch: Partial<MonthlyReportConfig_Deserialize>) => void;
-  setHolidays: (holidays: string[]) => void;
   previewCalendar: () => Promise<ReportCalendar | undefined>;
-  exportReport: () => Promise<ExportResult | undefined>;
-  saveHolidays: () => Promise<HolidayConfig | undefined>;
+  exportReport: (outputDir?: string) => Promise<ExportResult | undefined>;
 }
 
 export function useReportConfig(): UseReportConfigResult {
+  const { dateRange } = useTimelogSession();
+  const dateRangeRef = useRef(dateRange);
+  dateRangeRef.current = dateRange;
   const [defaults, setDefaults] = useState<AppDefaults | null>(null);
+  const [holidays, setHolidays] = useState<string[]>([]);
   const [config, setConfig] = useState<MonthlyReportConfig_Deserialize | null>(
     null,
   );
@@ -144,7 +152,6 @@ export function useReportConfig(): UseReportConfigResult {
   const [loading, setLoading] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [savingHolidays, setSavingHolidays] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
 
@@ -164,9 +171,16 @@ export function useReportConfig(): UseReportConfigResult {
     setError(null);
     setErrorCode(null);
     try {
-      const loaded = await getAppDefaults();
-      setDefaults(loaded);
-      setConfig(initialConfigFromDefaults(loaded));
+      const [loadedDefaults, holidayConfig] = await Promise.all([
+        getAppDefaults(),
+        listHolidays(),
+      ]);
+      const holidayDates = holidayConfig.holidays.map((holiday) => holiday.date);
+      setDefaults(loadedDefaults);
+      setHolidays(holidayDates);
+      setConfig(
+        buildReportConfig(loadedDefaults, dateRangeRef.current, holidayDates),
+      );
       setCalendar(null);
       setResult(null);
     } catch (caught) {
@@ -176,46 +190,27 @@ export function useReportConfig(): UseReportConfigResult {
     }
   }, [applyError]);
 
-  const changeMonth = useCallback((year: number, month: number) => {
-    setConfig((current) => {
-      if (!current) {
-        return current;
-      }
-      const days = daysInMonth(year, month);
-      if (days === 0) {
-        return current;
-      }
-      return {
-        ...current,
-        year,
-        month,
-        periodStart: isoDate(year, month, 1),
-        periodEnd: isoDate(year, month, days),
-        standardDays: days,
-      };
-    });
-    setCalendar(null);
-  }, []);
+  // Keep the working config synchronized with the session date range.
+  useEffect(() => {
+    if (!defaults) {
+      return;
+    }
+    setConfig(buildReportConfig(defaults, dateRange, holidays));
+  }, [dateRange, defaults, holidays]);
 
-  const updateConfig = useCallback(
-    (patch: Partial<MonthlyReportConfig_Deserialize>) => {
-      setConfig((current) => (current ? { ...current, ...patch } : current));
-    },
-    [],
-  );
-
-  const setHolidays = useCallback((holidays: string[]) => {
-    setConfig((current) =>
-      current ? { ...current, holidays: [...holidays] } : current,
-    );
-  }, []);
+  const currentConfig = useMemo(() => {
+    if (!defaults) {
+      return config;
+    }
+    return buildReportConfig(defaults, dateRange, holidays);
+  }, [config, dateRange, defaults, holidays]);
 
   const previewCalendar = useCallback(async () => {
-    if (!config) {
+    if (!currentConfig) {
       setError(UI_MESSAGES.reportNoConfig);
       return undefined;
     }
-    const validationErrors = validateReportConfig(config, false);
+    const validationErrors = validateReportConfig(currentConfig, false);
     if (validationErrors.length > 0) {
       setError(APP_ERROR_MESSAGES.INVALID_REPORT_CONFIG);
       setErrorCode('INVALID_REPORT_CONFIG');
@@ -225,7 +220,8 @@ export function useReportConfig(): UseReportConfigResult {
     setError(null);
     setErrorCode(null);
     try {
-      const preview = await previewReportCalendar(config);
+      const preview = await previewReportCalendar(currentConfig);
+      setConfig(currentConfig);
       setCalendar(preview);
       return preview;
     } catch (caught) {
@@ -234,14 +230,19 @@ export function useReportConfig(): UseReportConfigResult {
     } finally {
       setPreviewing(false);
     }
-  }, [applyError, config]);
+  }, [applyError, currentConfig]);
 
-  const exportReport = useCallback(async () => {
-    if (!config) {
+  const exportReport = useCallback(
+    async (outputDir?: string) => {
+    if (!defaults || !currentConfig) {
       setError(UI_MESSAGES.reportNoConfig);
       return undefined;
     }
-    const validationErrors = validateReportConfig(config, true);
+    const targetDir = outputDir ?? currentConfig.outputDir;
+    const validationErrors = validateReportConfig(
+      { ...currentConfig, outputDir: targetDir },
+      true,
+    );
     if (validationErrors.length > 0) {
       setError(APP_ERROR_MESSAGES.INVALID_REPORT_CONFIG);
       setErrorCode('INVALID_REPORT_CONFIG');
@@ -251,7 +252,18 @@ export function useReportConfig(): UseReportConfigResult {
     setError(null);
     setErrorCode(null);
     try {
-      const exported = await exportExcelReport(config);
+      // Holidays are read from Settings right before export.
+      const latestHolidays = await listHolidays();
+      const exportConfig = {
+        ...buildReportConfig(
+          defaults,
+          dateRange,
+          latestHolidays.holidays.map((holiday) => holiday.date),
+        ),
+        outputDir: targetDir,
+      };
+      const exported = await exportExcelReport(exportConfig);
+      setConfig(exportConfig);
       setResult(exported);
       return exported;
     } catch (caught) {
@@ -261,49 +273,23 @@ export function useReportConfig(): UseReportConfigResult {
     } finally {
       setExporting(false);
     }
-  }, [applyError, config]);
-
-  const saveHolidays = useCallback(async () => {
-    if (!config) {
-      setError(UI_MESSAGES.reportNoConfig);
-      return undefined;
-    }
-    const holidayConfig: HolidayConfig = { holidays: config.holidays };
-    setSavingHolidays(true);
-    setError(null);
-    setErrorCode(null);
-    try {
-      const saved = await saveHolidayConfig(holidayConfig);
-      setConfig((current) =>
-        current ? { ...current, holidays: [...saved.holidays] } : current,
-      );
-      return saved;
-    } catch (caught) {
-      applyError(caught);
-      return undefined;
-    } finally {
-      setSavingHolidays(false);
-    }
-  }, [applyError, config]);
+    },
+    [applyError, currentConfig, dateRange, defaults],
+  );
 
   return {
     defaults,
-    config,
+    config: currentConfig,
     calendar,
     result,
     loading,
     previewing,
     exporting,
-    savingHolidays,
     error,
     errorCode,
     clearError,
     loadDefaults,
-    changeMonth,
-    updateConfig,
-    setHolidays,
     previewCalendar,
     exportReport,
-    saveHolidays,
   };
 }

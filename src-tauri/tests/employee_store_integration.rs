@@ -95,6 +95,24 @@ fn invalid_mapping_returns_details_and_does_not_overwrite_valid_file() {
 }
 
 #[test]
+fn save_replaces_previous_entries_entirely() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join(EMPLOYEE_MAPPINGS_FILE_NAME);
+    save_mappings(
+        &path,
+        &[
+            mapping("HungNV", "Nguyen Viet Hung", "SE"),
+            mapping("AnhQTV", "Tran Quoc Anh", "QA"),
+        ],
+    )
+    .unwrap();
+
+    let saved = save_mappings(&path, &[mapping("LanNTT", "Nguyen Thi Lan", "")]).unwrap();
+    assert_eq!(saved, vec![mapping("LanNTT", "Nguyen Thi Lan", "")]);
+    assert_eq!(load_mappings(&path).unwrap(), saved);
+}
+
+#[test]
 fn missing_file_returns_empty_and_corrupt_file_is_not_overwritten() {
     let dir = tempdir().unwrap();
     let missing = dir.path().join("missing.json");

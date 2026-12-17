@@ -112,6 +112,16 @@ fn escape_formula_string(value: &str) -> String {
     value.replace('"', "\"\"")
 }
 
+/// Build a total-row `SUM` formula that spans from the first data row to the
+/// row immediately above `total_row`: `=SUM({col}{first}:{col}{total-1})`.
+pub fn sum_above_formula(column: &str, first_data_row: u32, total_row: u32) -> String {
+    let last_row = total_row.saturating_sub(1);
+    format!(
+        "=SUM({})",
+        range_ref(column, first_data_row, last_row)
+    )
+}
+
 // ---------------------------------------------------------------------------
 // Summary sheet `実績稼働時間` — employee rows D–M
 // ---------------------------------------------------------------------------
@@ -229,11 +239,7 @@ pub fn summary_m_formula(row: u32) -> String {
 
 /// Total row `SUM` formula for a given column (`D{t}`..`J{t}`): `=SUM(D9:D{t-1})`.
 pub fn summary_total_sum_formula(column: &str, total_row: u32) -> String {
-    let last_row = total_row.saturating_sub(1);
-    format!(
-        "=SUM({})",
-        range_ref(column, SUMMARY_FIRST_EMPLOYEE_ROW, last_row)
-    )
+    sum_above_formula(column, SUMMARY_FIRST_EMPLOYEE_ROW, total_row)
 }
 
 /// `K{t}`: `=IF((D{t}+G{t})>0,I{t}/(D{t}+G{t}),0)`.
@@ -297,11 +303,7 @@ pub const TIMESHEET_TOTAL_SUM_COLUMNS: [&str; 6] = [
 
 /// Total row `SUM` formula for a TimeSheet column: `=SUM(D6:D{t-1})`.
 pub fn timesheet_total_sum_formula(column: &str, total_row: u32) -> String {
-    let last_row = total_row.saturating_sub(1);
-    format!(
-        "=SUM({})",
-        range_ref(column, TIMESHEET_FIRST_DAY_ROW, last_row)
-    )
+    sum_above_formula(column, TIMESHEET_FIRST_DAY_ROW, total_row)
 }
 
 /// Total row D–I `SUM` formulas.
@@ -538,6 +540,45 @@ mod tests {
     }
 
     #[test]
+    fn sum_above_formula_spans_first_data_row_to_row_above_total() {
+        assert_eq!(
+            sum_above_formula("D", SUMMARY_FIRST_EMPLOYEE_ROW, 12),
+            "=SUM(D9:D11)"
+        );
+        assert_eq!(
+            sum_above_formula("D", SUMMARY_FIRST_EMPLOYEE_ROW, 19),
+            "=SUM(D9:D18)"
+        );
+        assert_eq!(
+            sum_above_formula("D", TIMESHEET_FIRST_DAY_ROW, 30),
+            "=SUM(D6:D29)"
+        );
+        assert_eq!(
+            sum_above_formula("I", TIMESHEET_FIRST_DAY_ROW, 10),
+            "=SUM(I6:I9)"
+        );
+
+        for total_row in [10_u32, 11, 20, 37] {
+            let expected_last = total_row - 1;
+            assert_eq!(
+                sum_above_formula("D", TIMESHEET_FIRST_DAY_ROW, total_row),
+                format!("=SUM(D6:D{expected_last})")
+            );
+            assert_eq!(
+                sum_above_formula("D", SUMMARY_FIRST_EMPLOYEE_ROW, total_row),
+                format!("=SUM(D9:D{expected_last})")
+            );
+        }
+
+        // Formula must follow total_row dynamically rather than a fixed range.
+        assert_ne!(
+            sum_above_formula("D", TIMESHEET_FIRST_DAY_ROW, 30),
+            sum_above_formula("D", TIMESHEET_FIRST_DAY_ROW, 31)
+        );
+        assert!(!sum_above_formula("D", TIMESHEET_FIRST_DAY_ROW, 25).contains("D28"));
+    }
+
+    #[test]
     fn summary_total_formulas_use_dynamic_ranges() {
         assert_eq!(summary_total_sum_formula("D", 19), "=SUM(D9:D18)");
         assert_eq!(summary_total_sum_formula("J", 10), "=SUM(J9:J9)");
@@ -636,6 +677,61 @@ mod tests {
                 all[index].1,
                 format!("=実績稼働時間!{summary_column}12")
             );
+        }
+    }
+
+    #[test]
+    fn total_formulas_use_first_data_row_to_row_above_total_for_multiple_totals() {
+        for total_row in [10_u32, 11, 12, 15, 20, 30, 37, 50] {
+            let last_row = total_row - 1;
+            for column in SUMMARY_TOTAL_SUM_COLUMNS {
+                let formula = summary_total_sum_formula(column, total_row);
+                assert_eq!(
+                    formula,
+                    sum_above_formula(column, SUMMARY_FIRST_EMPLOYEE_ROW, total_row)
+                );
+                assert_eq!(formula, format!("=SUM({column}9:{column}{last_row})"));
+                assert!(!formula.contains("D28"));
+                assert!(!formula.contains("D50"));
+            }
+
+            for (column, formula) in timesheet_total_sum_formulas(total_row) {
+                assert_eq!(
+                    formula,
+                    sum_above_formula(column, TIMESHEET_FIRST_DAY_ROW, total_row)
+                );
+                assert_eq!(formula, format!("=SUM({column}6:{column}{last_row})"));
+                // Legacy fixed endpoints (D6:D28) must never be emitted as a
+                // constant; the range end is derived solely from total_row.
+                assert_ne!(formula, format!("=SUM({column}6:{column}28)"));
+            }
+
+            let summary_status = summary_total_m_formula(total_row);
+            assert!(summary_status.contains(&format!("COUNTIF(M9:M{last_row}")));
+            assert!(!summary_status.contains("COUNTIF(M9:M28"));
+            assert!(!summary_status.contains("COUNTIF(M9:M50"));
+
+            let dashboard_status = dashboard_team_alert_formula(total_row);
+            assert!(dashboard_status.contains(&format!("COUNTIF(実績稼働時間!M9:M{last_row}")));
+            assert!(!dashboard_status.contains("M9:M28"));
+            assert!(!dashboard_status.contains("M9:M50"));
+        }
+    }
+
+    #[test]
+    fn summary_employee_d_formula_keeps_h5_c5_leave_contract_for_every_row() {
+        for row in [SUMMARY_FIRST_EMPLOYEE_ROW, 10, 12, 30, 50] {
+            assert_eq!(
+                summary_d_formula(row, 0.0),
+                "=$H$5*$C$5-0",
+                "row {row} must keep the same contract formula"
+            );
+            assert_eq!(
+                summary_d_formula(row, 3.75),
+                "=$H$5*$C$5-3.75",
+                "row {row} must keep the same contract formula"
+            );
+            assert!(!summary_d_formula(row, 3.75).contains("D28"));
         }
     }
 

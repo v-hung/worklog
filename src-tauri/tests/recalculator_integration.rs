@@ -12,6 +12,7 @@ use worklog_lib::constants::sheets::{SHEET_DASHBOARD, SHEET_SUMMARY};
 use worklog_lib::error::AppErrorCode;
 use worklog_lib::excel::formula_ast::parse_formula;
 use worklog_lib::excel::recalculator::{recalculate_workbook, EvaluatedValue};
+use worklog_lib::excel::workbook_utils::{insert_rows_safe, remove_rows_safe};
 
 fn assert_close(actual: f64, expected: f64) {
     assert!(
@@ -137,6 +138,56 @@ fn cross_sheet_chain_timesheet_summary_dashboard_matches_hand_calculation() {
     assert_close(number_at(&output, SHEET_DASHBOARD, 1, 6), 76.5);
     assert_close(number_at(&output, SHEET_DASHBOARD, 6, 6), 12.0);
     assert_close(number_at(&output, SHEET_DASHBOARD, 9, 6), 1.0);
+}
+
+#[test]
+fn dynamic_sum_range_follows_inserted_and_removed_data_rows() {
+    let mut book = new_file();
+    book.set_sheet_name(0, SHEET_SUMMARY).unwrap();
+    {
+        let summary = book.sheet_by_name_mut(SHEET_SUMMARY).unwrap();
+        summary.cell_mut("D9").set_value_number(10.0);
+        summary.cell_mut("D10").set_value_number(20.0);
+        let total_formula = summary_total_sum_formula("D", 11);
+        summary
+            .cell_mut("D11")
+            .set_formula(total_formula.trim_start_matches('=').to_string());
+    }
+
+    let initial = recalculate_workbook(&book).unwrap();
+    assert_close(number_at(&initial, SHEET_SUMMARY, 4, 11), 30.0);
+
+    // Insert a data row before the old last data row; the SUM range expands to
+    // D9:D11 and the total moves to row 12.
+    {
+        let summary = book.sheet_by_name_mut(SHEET_SUMMARY).unwrap();
+        insert_rows_safe(summary, 10, 1);
+        summary.cell_mut("D10").set_value_number(5.0);
+        assert_eq!(
+            summary
+                .cell("D12")
+                .map(|cell| cell.formula().to_string())
+                .unwrap_or_default(),
+            "SUM(D9:D11)"
+        );
+    }
+    let after_insert = recalculate_workbook(&book).unwrap();
+    assert_close(number_at(&after_insert, SHEET_SUMMARY, 4, 12), 35.0);
+
+    // Removing the inserted row shrinks the formula back to SUM(D9:D10).
+    {
+        let summary = book.sheet_by_name_mut(SHEET_SUMMARY).unwrap();
+        remove_rows_safe(summary, 10, 1);
+        assert_eq!(
+            summary
+                .cell("D11")
+                .map(|cell| cell.formula().to_string())
+                .unwrap_or_default(),
+            "SUM(D9:D10)"
+        );
+    }
+    let after_remove = recalculate_workbook(&book).unwrap();
+    assert_close(number_at(&after_remove, SHEET_SUMMARY, 4, 11), 30.0);
 }
 
 #[test]

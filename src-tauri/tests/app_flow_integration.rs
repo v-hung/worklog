@@ -2,17 +2,22 @@
 //! preview calendar -> export Excel -> read result back -> second export `(1)`.
 
 mod support;
-use support::xlsx_assertions::open_workbook;
+use support::xlsx_assertions::{number, open_workbook};
 
 use std::fs;
 use std::path::PathBuf;
 
 use chrono::NaiveDate;
-use worklog_lib::constants::sheets::{SHEET_TIMESHEET_TEMPLATE, REQUIRED_TEMPLATE_SHEETS};
-use worklog_lib::error::{AppErrorCode, WarningCode};
+use worklog_lib::constants::export::output_file_name;
+use worklog_lib::constants::holidays::HOLIDAY_CONFIG_VERSION;
+use worklog_lib::constants::sheets::{
+    REQUIRED_TEMPLATE_SHEETS, SHEET_SUMMARY, SHEET_TIMESHEET_TEMPLATE,
+};
+use worklog_lib::error::WarningCode;
 use worklog_lib::excel::exporter::export_report;
 use worklog_lib::models::employee::EmployeeMapping;
-use worklog_lib::models::report::{HolidayConfig, MonthlyReportConfig};
+use worklog_lib::models::holiday::{Holiday, HolidayConfig};
+use worklog_lib::models::report::MonthlyReportConfig;
 use worklog_lib::services::calendar::build_calendar;
 use worklog_lib::services::employee_store::{
     load_mappings, save_mappings, EMPLOYEE_MAPPINGS_FILE_NAME,
@@ -65,31 +70,45 @@ fn full_app_flow_imports_persists_holidays_exports_and_never_overwrites() {
     let loaded_mappings = load_mappings(&mappings_path).unwrap();
     assert_eq!(loaded_mappings, saved_mappings);
 
-    // 3. Persist holidays and read them back (normalized).
+    // 3. Persist holidays as canonical v2 and read them back (normalized).
     let holiday_path = config_dir.join(HOLIDAY_CONFIG_FILE_NAME);
     let saved_holiday_config = save_holiday_config(
         &holiday_path,
         &HolidayConfig {
-            holidays: vec![date(2026, 12, 16), date(2026, 12, 16)],
+            version: HOLIDAY_CONFIG_VERSION,
+            holidays: vec![Holiday {
+                date: date(2026, 12, 16),
+                name: "Ngày lễ".to_string(),
+            }],
         },
     )
     .unwrap();
-    assert_eq!(saved_holiday_config.holidays, vec![date(2026, 12, 16)]);
+    assert_eq!(saved_holiday_config.version, HOLIDAY_CONFIG_VERSION);
+    assert_eq!(
+        saved_holiday_config.holidays,
+        vec![Holiday {
+            date: date(2026, 12, 16),
+            name: "Ngày lễ".to_string(),
+        }]
+    );
     let loaded_holidays = load_holiday_config(&holiday_path).unwrap();
+    assert_eq!(loaded_holidays, saved_holiday_config);
 
-    // 4. Preview the report calendar.
+    // 4. Preview the report calendar using dates extracted from HolidayConfig v2.
     let template = fixture_path("template_standard.xlsx");
     let config = MonthlyReportConfig {
         year: 2026,
         month: 12,
         period_start: date(2026, 12, 14),
         period_end: date(2026, 12, 18),
-        standard_days: 5,
         standard_daily_hours: 8.0,
-        holidays: loaded_holidays.holidays.clone(),
+        holidays: loaded_holidays
+            .holidays
+            .iter()
+            .map(|holiday| holiday.date)
+            .collect(),
         output_dir: output_dir.to_string_lossy().into_owned(),
         template_path: Some(template.to_string_lossy().into_owned()),
-        export_date: date(2026, 12, 17),
     };
     let calendar = build_calendar(&config).unwrap();
     assert_eq!(calendar.period_start, date(2026, 12, 14));
@@ -106,7 +125,11 @@ fn full_app_flow_imports_persists_holidays_exports_and_never_overwrites() {
     // 5. Export and verify the result.
     let first = export_report(&config, &view.summaries, &loaded_mappings, &template)
         .expect("first export succeeds");
-    assert_eq!(first.file_name, "実績稼働時間管理表_製造第二課-20261217.xlsx");
+    assert_eq!(
+        first.file_name,
+        output_file_name(date(2026, 12, 14), date(2026, 12, 18))
+    );
+    assert_eq!(first.file_name, "実績稼働時間管理表_製造第二課-20261214-20261218.xlsx");
     assert_eq!(first.employees_exported, 2);
     assert!(first.recalculated_cells > 0);
     assert!(first.warnings.iter().any(|warning| {
@@ -125,6 +148,10 @@ fn full_app_flow_imports_persists_holidays_exports_and_never_overwrites() {
     assert!(first_path.exists());
     let first_bytes = fs::read(&first_path).unwrap();
     let workbook = open_workbook(&first_path);
+    assert!(
+        (number(&workbook, SHEET_SUMMARY, "H5") - 4.0).abs() <= 1e-9,
+        "H5 must equal calendar.working_days (4 for 12/14-12/18 with holiday 12/16)"
+    );
     let sheet_names: Vec<&str> = workbook
         .sheet_collection()
         .iter()
@@ -141,17 +168,60 @@ fn full_app_flow_imports_persists_holidays_exports_and_never_overwrites() {
         .expect("second export succeeds");
     assert_eq!(
         second.file_name,
-        "実績稼働時間管理表_製造第二課-20261217(1).xlsx"
+        "実績稼働時間管理表_製造第二課-20261214-20261218(1).xlsx"
     );
     assert_ne!(second.output_path, first.output_path);
     assert!(PathBuf::from(&second.output_path).exists());
     assert_eq!(fs::read(&first_path).unwrap(), first_bytes);
 
-    // 7. No employees in the period yields the typed error and creates no file.
+    // 7. A period without any timelog rows still exports every session user
+    //    with zero-filled days.
     let mut empty_config = config.clone();
     empty_config.period_start = date(2026, 1, 1);
     empty_config.period_end = date(2026, 1, 31);
-    let error = export_report(&empty_config, &view.summaries, &loaded_mappings, &template)
-        .unwrap_err();
-    assert_eq!(error.code, AppErrorCode::NO_EMPLOYEES_IN_PERIOD);
+    let all_users: std::collections::BTreeSet<&str> =
+        view.summaries.iter().map(|summary| summary.user.as_str()).collect();
+    let empty_period = export_report(&empty_config, &view.summaries, &loaded_mappings, &template)
+        .expect("export succeeds for a period without data");
+    assert_eq!(empty_period.employees_exported as usize, all_users.len());
+    assert!(PathBuf::from(&empty_period.output_path).exists());
+}
+
+#[test]
+fn weekend_only_period_exports_with_zero_working_days() {
+    let workdir = tempfile::tempdir().unwrap();
+    let output_dir = workdir.path().join("output");
+    fs::create_dir_all(&output_dir).unwrap();
+
+    let mut session = SessionStore::new();
+    let view = session.import_paths(&[fixture_path("timelog_multi_users.csv")]);
+    let template = fixture_path("template_standard.xlsx");
+    let config = MonthlyReportConfig {
+        year: 2026,
+        month: 12,
+        period_start: date(2026, 12, 19),
+        period_end: date(2026, 12, 20),
+        standard_daily_hours: 8.0,
+        holidays: Vec::new(),
+        output_dir: output_dir.to_string_lossy().into_owned(),
+        template_path: Some(template.to_string_lossy().into_owned()),
+    };
+    let calendar = build_calendar(&config).unwrap();
+    assert_eq!(calendar.working_days, 0);
+
+    let result = export_report(&config, &view.summaries, &[], &template)
+        .expect("export succeeds for a weekend-only period");
+    assert_eq!(result.employees_exported as usize, {
+        view.summaries
+            .iter()
+            .map(|summary| summary.user.as_str())
+            .collect::<std::collections::BTreeSet<&str>>()
+            .len()
+    });
+
+    let workbook = open_workbook(&PathBuf::from(&result.output_path));
+    assert!(
+        number(&workbook, SHEET_SUMMARY, "H5").abs() <= 1e-9,
+        "H5 must equal calendar.working_days (0 for a weekend-only period)"
+    );
 }
