@@ -35,3 +35,12 @@ Công nghệ sử dụng tauri , reactjs, cần tổ chức code theo cấu trú
 
 
 - tính toán lại các công thức trong file excel sau khi xuất ra, tên file là 実績稼働時間管理表_製造第二課-[ngày tháng](1,2,3 nếu trùng, không ghi đè).xlsx
+
+-Bạn có biết về speckit không? project này đang dùng nó. và chạy hết 1 spec. Giờ tôi muốn sửa đổi như:
+  - thay đổi giao diện: trang timelog, kết hợp export luôn, chọn ngày tháng và ấn export, không cần trang export riêng nữa. phần tool bar kết hợp cả chọn và export luôn cho gọn. các file được chọn hay kéo vào có giao diện hiển thị luôn danh sách các file, tôi có thể ấn xóa 1 file trong danh sách đó, data sẽ được load lại. phần table bên dưới tôi muốn lúc nào cũng là table. bên trên là các tab chứa danh sách các nhân sự. chọn ai thì table bên dưới hiển thị data của người đó, để dạng carousel kéo mượt mà, dài quá có thể ẩn đi. và có thể xóa nhân sự ở đó luôn, nhưng cẩn thận không người ta kéo cũng xóa đi. 
+  - (bỏ trang nhân sự, và báo cáo) có 1 trang settings riêng. trong đấy để dạng tab siebar các menu bên trái. bên phải là nội dung trang. hiện tại có 2 cái là mapping nhân sự và ngày nghỉ lễ. cả 2 cái đều hỗ trợ export danh sách và import dưới dạng csv. import sẽ thay thế luôn. như nhân sự thì có 1 list các dòng gồm tên rút gọn, tên thật, role. và 1 nút save nếu muốn thêm thủ công. tức là thao tác phải nhanh, nhìn tổng quan luôn. nghỉ lễ cũng phải có giao diện thêm sửa xóa nhanh (1 trang, không cần popup hay page mới).
+  - vào giao diện hiện tại quá xấu, tôi muốn cải tiến cho đẹp đẽ hơn. 
+  - trong file excel template đang có các công thức kiểu =SUM(D6:D28). có thể sửa thành sum từ D6 đến dòng trên dòng hiện tại không? tức là không phải đổi lại công thức mỗi lần thêm dòng nữa
+  - tên file template thay vì để ngày tháng hiện tại (実績稼働時間管理表_製造第二課-20261217.xlsx) mà để dạng từ ngày đến ngày
+  - H5 của sheet 実績稼働時間 chưa tính lại tổng số ngày làm việc thật
+Vậy tôi phải làm thế nào. tạo spec mới, hay sửa vào spec cũ (đã rất dài), nhưng nó lại sửa liên quan đến spec cũ. sau này tôi cần sửa chức năng thì sao. Đừng sửa gì cả, đề xuất cách giải quyết, viết prompt riêng hay dùng các lệnh của speckit.
