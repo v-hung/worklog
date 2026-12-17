@@ -142,3 +142,5 @@ Sau khi code xong, chạy test/build tương ứng và kiểm tra xem mọi cons
 Dừng lại sau khi hoàn tất T006 và báo cáo tóm tắt những file đã tạo/sửa để tôi review trước khi sang đợt tiếp theo.
 
 ```
+
+/speckit.implement thực hiện các task từ T007 đến T018 (Phase 1) trong `tasks.md`.
