@@ -54,7 +54,7 @@ Kết quả tổng hợp theo khóa `(user, date)` từ toàn bộ các `Timelog
 
 | Field | Kiểu | Mô tả | Ràng buộc |
 |---|---|---|---|
-| `user` | `String` | Tên nhân sự (giá trị `User` trong CSV) | Không rỗng |
+| `user` | `String` | Nguyên giá trị `User` gốc trong CSV (dùng cho tổng hợp và hiển thị log) | Không rỗng; MUST NOT bị thay bằng `short_name`/`role`; ánh xạ map nhân sự chỉ áp dụng khi xuất báo cáo |
 | `date` | `NaiveDate` | Ngày làm việc | Hợp lệ |
 | `main_work_hours` | `f64` | Tổng giờ `MAIN_WORK` | ≥ 0 |
 | `support_hours` | `f64` | Tổng giờ `SUPPORT` | ≥ 0 |
@@ -82,7 +82,8 @@ Kết quả tổng hợp theo khóa `(user, date)` từ toàn bộ các `Timelog
 | `role` | `String` | Vai trò hiển thị ở cột C sheet `実績稼働時間` và cột B `集計_Dashboard` | Trim; được phép rỗng (khi chưa có thông tin) |
 
 **Quy tắc ánh xạ & fallback**:
-- Tra cứu `EmployeeMapping` theo `full_name == TimelogRow.user` (trim, so khớp chính xác; chuẩn hóa khoảng trắng biên).
+- `TimelogRow.user` và `DailyUserSummary.user` MUST giữ nguyên `User` gốc từ CSV trong suốt quá trình tổng hợp và hiển thị log; không ánh xạ nhân sự ở các bước này (FR-013).
+- Ánh xạ `EmployeeMapping` MUST chỉ áp dụng khi xuất báo cáo: tra cứu theo `full_name == TimelogRow.user` gốc (trim, so khớp chính xác; chuẩn hóa khoảng trắng biên), sau đó dùng `short_name` để đặt tên sheet `TimeSheet_<short_name>` và điền tên viết tắt (cột B sheet `実績稼働時間`, tên nhân sự ở sheet liên quan), dùng `role` để điền cột vai trò (cột C sheet `実績稼働時間`, cột B `集計_Dashboard` và nơi hiển thị vai trò trong báo cáo).
 - Nhân sự có dữ liệu CSV nhưng chưa có map vẫn được xuất báo cáo: `short_name` tạm = `sanitize_sheet_name(user)` (thay ký tự cấm bằng `_`, cắt ≤ 21 ký tự, thêm hậu tố số nếu trùng tên viết tắt đã dùng), `role` rỗng; sinh cảnh báo trong `ExportResult.warnings`.
 - Chỉ nhân sự có **ít nhất một `TimelogRow` hợp lệ trong kỳ báo cáo** mới được đưa vào báo cáo Excel.
 
@@ -101,7 +102,7 @@ Cấu hình một lần xuất báo cáo, do UI dựng (mặc định từ thán
 | `period_start` | `NaiveDate` | Ngày bắt đầu kỳ (ghi đè được) | Mặc định ngày 1 của tháng; `≤ period_end` |
 | `period_end` | `NaiveDate` | Ngày kết thúc kỳ (ghi đè được) | Mặc định ngày cuối tháng; `≥ period_start` |
 | `standard_days` | `u32` | Số ngày chuẩn ghi vào `H5` (ghi đè được) | ≥ 1; mặc định = số ngày của tháng đã chọn (`days_in_month(year, month)`) |
-| `standard_daily_hours` | `f64` | Giờ/ngày chuẩn dùng cho tính thiếu giờ (khớp `C5` template) | > 0; mặc định 8.0 (constant + validate với `C5`) |
+| `standard_daily_hours` | `f64` | Chuẩn giờ/ngày dùng chung cho tính `leave_hours` (`max(0, standard_daily_hours - tổng_giờ_ngày)`) và công thức cột D (`=$H$5*$C$5-{leaveHours}`) | > 0 (lỗi `INVALID_REPORT_CONFIG` nếu ≤ 0); mặc định 8.0 (hằng `DEFAULT_STANDARD_DAILY_HOURS`); MUST đồng bộ với ô `C5` template nếu có: nếu template có `C5` hợp lệ > 0 thì dùng giá trị đó làm chuẩn, ngược lại ghi `standard_daily_hours` vào `C5` |
 | `holidays` | `Vec<NaiveDate>` | Danh sách ngày lễ hiệu lực (đã ghi đè hoặc lấy từ holiday config) | Chuẩn hóa sort tăng dần + dedup; ngày ngoài kỳ không ảnh hưởng; rỗng hợp lệ |
 | `output_dir` | `String` | Thư mục đích ghi tệp Excel | Không rỗng; tồn tại và ghi được (kiểm tra trước khi xuất) |
 | `template_path` | `Option<String>` | Đường dẫn template; `None` dùng template mặc định trong resource | Nếu `Some` phải tồn tại, đọc được, đủ sheet bắt buộc |
@@ -170,27 +171,27 @@ Cấu hình một lần xuất báo cáo, do UI dựng (mặc định từ thán
 | `ReportCalendar` | `period_start`, `period_end` | `NaiveDate` | Kỳ hiệu lực |
 | | `weeks` | `Vec<ReportWeek>` | Các tuần có ngày Thứ 2–Thứ 6 trong kỳ, đánh số liên tục từ 1 |
 | | `working_days` | `u32` | Số ngày làm việc thực tế (Thứ 2–Thứ 6, không phải lễ) |
-| | `holiday_days` | `u32` | Số ngày lễ rơi vào Thứ 2–Thứ 6 trong kỳ (có hàng xám) |
+| | `holiday_days` | `u32` | Số ngày lễ rơi vào Thứ 2–Thứ 6 trong kỳ (vẫn có dòng trong bảng, tô màu nền phân biệt, không tính là ngày làm việc) |
 | `ReportWeek` | `index` | `u32` | 1-based (`Week1`...) |
 | | `start`, `end` | `NaiveDate` | Khoảng Thứ 2–Chủ nhật đã cắt theo kỳ |
-| | `days` | `Vec<ReportDay>` | Tối đa 5 ngày Thứ 2–Thứ 6 trong kỳ, tăng dần |
+| | `days` | `Vec<ReportDay>` | Tối đa 5 ngày Thứ 2–Thứ 6 trong kỳ, tăng dần; bao gồm cả ngày lễ rơi vào Thứ 2–Thứ 6 (đánh dấu `is_holiday=true`) |
 | `ReportDay` | `date` | `NaiveDate` | Ngày |
 | | `day_type` | `ReportDayType` | `WORKDAY` hoặc `HOLIDAY` (chỉ sinh cho Thứ 2–Thứ 6) |
 | | `weekday_label` | `String` | Nhãn thứ tiếng Nhật từ constant (`月`…`金`) |
 | | `week_label` | `String` | `Week<n> (<thứ> MM/DD)` dựng từ constant format |
-| | `is_holiday` | `bool` | `day_type == HOLIDAY` |
+| | `is_holiday` | `bool` | `day_type == HOLIDAY`; ngày lễ vẫn giữ dòng trong bảng TimeSheet (`is_holiday=true`), được tô màu nền phân biệt, nhưng MUST bị loại khỏi ngày làm việc, khỏi `leave_hours` và khỏi các ô tổng (kể cả khi CSV có dữ liệu giờ ngày đó) |
 
-Không có `ReportDay` cho Thứ 7/Chủ nhật (bị bỏ khỏi lưới nhưng vẫn tính vào biên tuần để cắt kỳ).
+Không có `ReportDay` cho Thứ 7/Chủ nhật (bị bỏ khỏi lưới nhưng vẫn tính vào biên tuần để cắt kỳ). Ngày lễ rơi vào Thứ 7/Chủ nhật không tạo `ReportDay`/dòng trong bảng.
 
 ### `EmployeePeriodSummary` (nội bộ exporter / có thể phơi ra preview)
 | Field | Kiểu | Mô tả |
 |---|---|---|
-| `mapping` | `EmployeeMapping` | Map hiệu lực (kể cả fallback cho nhân sự chưa map) |
+| `mapping` | `EmployeeMapping` | Map hiệu lực tra theo `User` gốc từ CSV khi export (kể cả fallback cho nhân sự chưa map) |
 | `is_unmapped` | `bool` | `true` nếu dùng tên viết tắt tạm |
 | `sheet_name` | `String` | `TimeSheet_<short_name>` |
-| `days` | `Vec<TimeSheetDayData>` | Dữ liệu từng ngày Thứ 2–Thứ 6 trong kỳ (kể cả ngày lễ đánh dấu) |
-| `leave_hours` | `f64` | Tổng `max(0, standard_daily_hours - daily_total)` trên ngày làm có timelog |
-| `totals` | `CategoryTotals` | Tổng từng loại để đối chiếu/kiểm thử |
+| `days` | `Vec<TimeSheetDayData>` | Dữ liệu từng ngày Thứ 2–Thứ 6 trong kỳ (kể cả ngày lễ được giữ dòng với `is_holiday=true`); ngày lễ không có giờ/comment và không được cộng vào tổng |
+| `leave_hours` | `f64` | Tổng `max(0, standard_daily_hours - daily_total)` trên ngày làm (Thứ 2–Thứ 6, `is_holiday=false`) có timelog; dùng đúng `MonthlyReportConfig.standard_daily_hours` đã đồng bộ với `C5`; bỏ qua ngày lễ (kể cả khi có dữ liệu), cuối tuần và ngày không có timelog |
+| `totals` | `CategoryTotals` | Tổng từng loại của các dòng ngày làm việc để đối chiếu/kiểm thử; loại trừ dòng ngày lễ (`is_holiday=true`) |
 | `total_row` | `u32` | Hàng tổng thực tế trong `TimeSheet_<short_name>` sau khi dựng |
 
 `CategoryTotals { main_work, support, waiting, overtime, total }`.
@@ -233,7 +234,9 @@ MonthlyReportConfig ──calendar/holiday──> ReportCalendar           │
 ```
 
 **Ràng buộc toàn cục**:
-- Mọi giá trị giờ trong model là số không âm; tổng ngày = tổng 4 loại; tổng kỳ = tổng các ngày có dữ liệu.
+- Mọi giá trị giờ trong model là số không âm; tổng ngày = tổng 4 loại; tổng kỳ = tổng các ngày làm việc có dữ liệu (không gồm ngày lễ).
+- `leave_hours` và công thức cột D dùng chung một giá trị `standard_daily_hours` hiệu lực đã đồng bộ với ô `C5` của template; không hardcode số 8 trong tính toán.
+- `DailyUserSummary.user` (và log hiển thị) giữ nguyên `User` gốc từ CSV; `EmployeeMapping` chỉ được áp dụng khi xuất báo cáo để lấy `short_name`/`role`.
 - Mọi phép cộng dồn phục vụ kiểm thử so sánh với sai số ≤ `1e-9`.
 - Không có chuỗi tên sheet/nhãn loại/trạng thái/tọa độ Excel nào ngoài `src-tauri/src/constants/`.
 
@@ -247,6 +250,6 @@ Các module constants (Rust, `src-tauri/src/constants/`):
 - `categories.rs`: 4 nhãn `主業務`, `サポート作業`, `作業待ち`, `残業`, bảng ánh xạ `IssueCategory ↔ label`.
 - `status.rs`: 3 chuỗi trạng thái đánh giá, từ khóa `要警戒`/`要注意`, ngưỡng `0.85` (ngưỡng cảnh báo chính `M5` đọc từ template).
 - `csv_schema.rs`: `Date`, `User`, `Issue`, `Comment`, `Hours`.
-- `calendar.rs`: `JP_WEEKDAYS = ["月","火","水","木","金","土","日"]`, format nhãn tuần/kỳ/quy mô, `DEFAULT_STANDARD_DAILY_HOURS = 8.0`.
+- `calendar.rs`: `JP_WEEKDAYS = ["月","火","水","木","金","土","日"]`, format nhãn tuần/kỳ/quy mô, `DEFAULT_STANDARD_DAILY_HOURS = 8.0` (giá trị mặc định/fallback của `standard_daily_hours`, dùng chung cho `leave_hours`, công thức cột D và đồng bộ `C5`).
 - `export.rs`: template name, output stem, extension `xlsx`, suffix pattern `({n})`, date format `YYYYMMDD`.
 - `excel_layout/summary.rs`, `dashboard.rs`, `timesheet.rs`, `formulas.rs`: toàn bộ tọa độ ô/hàng/cột/merge/chart/formula template. Bảng đối chiếu 1-1 với [contracts/excel-template-contract.md](./contracts/excel-template-contract.md).

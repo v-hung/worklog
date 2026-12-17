@@ -1,30 +1,24 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ComponentProps } from 'react';
+import { Button as UiButton } from '@/components/ui/button';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+export interface ButtonProps
+  extends Omit<ComponentProps<typeof UiButton>, 'variant'> {
   variant?: ButtonVariant;
-  children: ReactNode;
 }
 
-const VARIANT_CLASS: Record<ButtonVariant, string> = {
-  primary: 'btn btn-primary',
-  secondary: 'btn btn-secondary',
-  danger: 'btn btn-danger',
-  ghost: 'btn btn-ghost',
-};
+const VARIANT_MAP = {
+  primary: 'default',
+  secondary: 'secondary',
+  danger: 'destructive',
+  ghost: 'ghost',
+} as const;
 
 export function Button({
   variant = 'primary',
-  className = '',
   type = 'button',
-  children,
   ...rest
 }: ButtonProps) {
-  const classes = [VARIANT_CLASS[variant], className].filter(Boolean).join(' ');
-  return (
-    <button type={type} className={classes} {...rest}>
-      {children}
-    </button>
-  );
+  return <UiButton variant={VARIANT_MAP[variant]} type={type} {...rest} />;
 }

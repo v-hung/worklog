@@ -164,4 +164,21 @@ Tôi  muốn bổ sung Tailwind CSS (và shadcn/ui) làm hệ thống styling ch
 1. Đọc `.specify/memory/constitution.md`, `plan.md` và `tasks.md` hiện tại.
 2. Cập nhật `constitution.md` và `plan.md` để ghi nhận Tailwind CSS (kèm cấu hình path alias `@/*` nếu dùng shadcn/ui và quy tắc tách `src/components/ui/`). Không đụng vào phần kiến trúc React Router đã chốt.
 3. Báo ngắn gọn những dòng/mục nào đã cập nhật (chưa sửa code).
+
+Cập nhật `tasks.md`: giữ nguyên các task Phase 1 đã đánh dấu `[x]`, chỉ thêm/điều chỉnh các task liên quan đến cài đặt tailwind và shadcn, ưu tiên dùng các thành phần shadcn có sẵn trước khi tự viết
 ```
+
+/speckit.implement thực hiện các task từ T030 đến T036 (Phase 2).
+
+/speckit.implement thực hiện các task từ T037 đến T046 (Phase 2).
+
+/speckit.implement thực hiện các task từ T098 đến T101 (Phase 2).
+/speckit.implement thực hiện các task từ T102 đến T106 (Phase 2).
+/speckit.implement thực hiện task T047 (Phase 2).
+
+/speckit.implement thực hiện các task từ T048 đến T052 (Phase 3).
+/speckit.implement thực hiện các task từ T053 đến T060 (Phase 3).
+/speckit.implement thực hiện các task từ T061 đến T067 (Phase 4).
+/speckit.implement thực hiện các task từ T068 đến T086 (Phase 4).
+
+/speckit.implement thực hiện các task từ T087 đến T097 (Phase 5).

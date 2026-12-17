@@ -50,6 +50,10 @@ pub const fn dashboard_chart_anchor_row(last_member_row: u32) -> u32 {
     last_member_row + DASHBOARD_CHART_ANCHOR_ROW_OFFSET
 }
 
+/// Column holding the team-level warning headcount (`I6`).
+pub const DASHBOARD_TEAM_ALERT_COL: &str = "I";
+pub const DASHBOARD_TEAM_ALERT_COL_INDEX: u32 = 9;
+
 // --- Member columns A–I -----------------------------------------------------
 
 pub const DASHBOARD_MEMBER_COL_MEMBER: &str = "A";

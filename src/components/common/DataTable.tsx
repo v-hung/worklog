@@ -1,5 +1,14 @@
 import type { ReactNode } from 'react';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { UI_MESSAGES } from '@/constants/ui';
+import { cn } from '@/lib/utils';
 
 export interface DataTableColumn<T> {
   key: string;
@@ -23,40 +32,46 @@ export function DataTable<T>({
   rowKey,
   ariaLabel,
   emptyMessage = UI_MESSAGES.empty,
-  className = '',
+  className,
 }: DataTableProps<T>) {
   return (
-    <div className={`data-table-wrapper ${className}`.trim()}>
-      <table className="data-table" aria-label={ariaLabel}>
-        <thead>
-          <tr>
+    <div className={cn('rounded-lg border bg-card', className)}>
+      <Table aria-label={ariaLabel}>
+        <TableHeader>
+          <TableRow>
             {columns.map((column) => (
-              <th key={column.key} scope="col" className={column.className}>
+              <TableHead key={column.key} scope="col" className={column.className}>
                 {column.header}
-              </th>
+              </TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {rows.length === 0 ? (
-            <tr>
-              <td className="data-table-empty" colSpan={Math.max(columns.length, 1)}>
+            <TableRow>
+              <TableCell
+                colSpan={Math.max(columns.length, 1)}
+                className="h-24 text-center text-muted-foreground"
+              >
                 {emptyMessage}
-              </td>
-            </tr>
+              </TableCell>
+            </TableRow>
           ) : (
             rows.map((row, rowIndex) => (
-              <tr key={rowKey(row, rowIndex)}>
+              <TableRow key={rowKey(row, rowIndex)}>
                 {columns.map((column) => (
-                  <td key={column.key} className={column.className}>
+                  <TableCell
+                    key={column.key}
+                    className={cn('align-top', column.className)}
+                  >
                     {column.render(row, rowIndex)}
-                  </td>
+                  </TableCell>
                 ))}
-              </tr>
+              </TableRow>
             ))
           )}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
   );
 }

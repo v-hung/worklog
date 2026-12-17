@@ -8,28 +8,29 @@ pub mod models;
 pub mod services;
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use error::{AppError, AppErrorCode, WarningCode};
 use models::employee::EmployeeMapping;
 use models::export::ExportResult;
 use models::file::{FileEntry, FileStatus, ParsedFile, RowWarning};
 use models::report::{
-    EmployeePeriodSummary, HolidayConfig, MonthlyReportConfig, ReportCalendar, ReportDay,
-    ReportDayType, ReportWeek, TimeSheetDayData,
+    AppDefaults, EmployeePeriodSummary, HolidayConfig, MonthlyReportConfig, ReportCalendar,
+    ReportDay, ReportDayType, ReportWeek, TimeSheetDayData,
 };
 use models::timelog::{CategoryTotals, DailyUserSummary, IssueCategory, TimelogRow};
+use services::session_store::{SessionStore, TimelogSessionView};
 use specta_typescript::semantic::Configuration as SemanticConfiguration;
 use specta_typescript::Typescript;
-use tauri_specta::Builder;
+use tauri_specta::{collect_commands, Builder};
 
-/// Shared application state placeholder.
-/// The timelog session store will be wired into this state in Phase 2.
+/// Shared application state: in-memory timelog session store.
 #[derive(Default)]
-pub struct AppState {}
+pub struct AppState {
+    pub session: Mutex<SessionStore>,
+}
 
-/// Build the tauri-specta builder with all domain models registered for binding export.
-///
-/// Commands are added to this builder in later phases via `collect_commands!`.
+/// Build the tauri-specta builder with all domain models and commands registered.
 pub fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         // Keep ISO date strings (no `Date` remap) and export finite `f64`
@@ -38,6 +39,20 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         // `AppError.details` is free-form JSON; JavaScript numbers are the
         // appropriate TypeScript representation for its numeric values.
         .dangerously_cast_bigints_to_number()
+        .commands(collect_commands![
+            commands::timelog_commands::import_timelog_files,
+            commands::timelog_commands::remove_timelog_file,
+            commands::timelog_commands::clear_timelog_files,
+            commands::timelog_commands::get_timelog_session,
+            commands::employee_commands::list_employee_mappings,
+            commands::employee_commands::save_employee_mappings,
+            commands::config_commands::get_app_defaults,
+            commands::config_commands::get_holiday_config,
+            commands::config_commands::save_holiday_config,
+            commands::config_commands::preview_report_calendar,
+            commands::export_commands::export_excel_report,
+        ])
+        .typ::<TimelogSessionView>()
         .typ::<AppError>()
         .typ::<AppErrorCode>()
         .typ::<WarningCode>()
@@ -51,6 +66,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         .typ::<RowWarning>()
         .typ::<ParsedFile>()
         .typ::<MonthlyReportConfig>()
+        .typ::<AppDefaults>()
         .typ::<HolidayConfig>()
         .typ::<ReportCalendar>()
         .typ::<ReportWeek>()

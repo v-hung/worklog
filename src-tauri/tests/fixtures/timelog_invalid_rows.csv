@@ -1,0 +1,10 @@
+Date,User,Issue,Comment,Hours
+12/17/2026,Trần Văn A,Task #3764: 主業務,Hợp lệ 1,8
+not-a-date,Trần Văn A,Task #3764: 主業務,Ngày lỗi,2
+12/17/2026,,Task #3764: 主業務,Thiếu user,2
+12/17/2026,Trần Văn A,Task #3764: 主業務,Giờ âm,-1
+12/17/2026,Trần Văn A,Task #3764: 主業務,Giờ chữ,abc
+12/17/2026,Trần Văn A,主業務,Không có mã task,2
+12/17/2026,Trần Văn A,Task #1234: 会議,Loại lạ,2
+12/17/2026,Trần Văn A,Task #3784: サポート作業,Hợp lệ 2,1.5
+12/18/2026,Trần Văn A,Task #3785: 作業待ち,Hợp lệ 3,0

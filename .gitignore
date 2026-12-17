@@ -30,7 +30,7 @@ venv/
 *.egg-info/
 
 # Editors / OS
-.vscode/
+# .vscode/
 .idea/
 .DS_Store
 Thumbs.db

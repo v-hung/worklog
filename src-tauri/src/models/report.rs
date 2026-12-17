@@ -5,6 +5,18 @@ use crate::models::timelog::CategoryTotals;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
+/// Default values for the initial state of the export page.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AppDefaults {
+    pub template_path: String,
+    pub default_output_dir: String,
+    pub export_date: NaiveDate,
+    pub standard_daily_hours: f64,
+    pub holidays: Vec<NaiveDate>,
+    pub default_mappings_count: u32,
+}
+
 /// Configuration for one monthly report export.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

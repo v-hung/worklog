@@ -2,7 +2,7 @@
 
 **Branch**: `001-timelog-excel-report` | **Date**: 2026-12-17 | **Spec**: [spec.md](./spec.md)
 
-**Note**: Kế hoạch kỹ thuật chi tiết cho ứng dụng desktop **Tauri v2 (Rust backend) + ReactJS/TypeScript (frontend)**. Mọi quyết định kỹ thuật trong tài liệu này tuân thủ [constitution.md](../../.specify/memory/constitution.md) v1.1.0.
+**Note**: Kế hoạch kỹ thuật chi tiết cho ứng dụng desktop **Tauri v2 (Rust backend) + ReactJS/TypeScript (frontend)**. Mọi quyết định kỹ thuật trong tài liệu này tuân thủ [constitution.md](../../.specify/memory/constitution.md) v1.2.0.
 
 ## Summary
 
@@ -15,14 +15,15 @@ Cách tiếp cận kỹ thuật:
 - **Biến đổi template theo hướng bảo toàn**: dùng thư viện đọc/ghi XLSX kết hợp lớp vá gói OOXML (`zip` + `quick-xml`) để giữ nguyên style, merge, conditional formatting và đặc biệt là biểu đồ trên `集計_Dashboard`; mọi thao tác chèn dòng, merge, tô xám và cập nhật công thức đi qua các helper an toàn.
 - **Tính lại công thức trong tiến trình (in-process)**: dựng đồ thị phụ thuộc giữa `TimeSheet_*` → `実績稼働時間` → `集計_Dashboard`, đánh giá công thức theo whitelist hàm của template, ghi giá trị cache vào tệp, bật cờ `fullCalcOnLoad` và từ chối xuất nếu gặp công thức không hỗ trợ.
 - **Không bao giờ ghi đè**: đặt tên hậu tố `(1)`, `(2)`, ... với cơ chế giữ chỗ tệp nguyên tử (`create_new`/hard-link), kiểm thử cả tên nhiều dấu chấm, đã tồn tại `(1)` và xuất đồng thời.
-- **Điều hướng SPA trong Tauri WebView**: dùng `react-router-dom` (React Router v7) với hash router (`createHashRouter`/`HashRouter`) thay cho BrowserRouter/History API vì Tauri phục vụ frontend qua custom protocol, không có server fallback khi tải lại hoặc mở route sâu. Root layout `AppLayout` chứa header, điều hướng `NavLink` và `<Outlet />`; danh sách file CSV đã nạp, cảnh báo và kết quả tổng hợp được giữ trong `TimelogSessionProvider` đặt ở cấp trên router (và backend `SessionStore` vẫn là nguồn chân lý để rehydrate), nên chuyển qua lại giữa màn hình Timelog/Nhân sự/Xuất báo cáo không làm mất phiên làm việc.
+- **Điều hướng SPA trong Tauri WebView**: dùng `react-router-dom` (React Router v7) với hash router (`createHashRouter`/`HashRouter`) thay cho BrowserRouter/History API vì Tauri phục vụ frontend qua custom protocol, không có server fallback khi tải lại hoặc mở route sâu. Router và layout route đặt trong `src/routes/` (`routes/router.tsx`, `routes/AppLayout.tsx`); root layout `AppLayout` chứa header, điều hướng `NavLink` và `<Outlet />`; danh sách file CSV đã nạp, cảnh báo và kết quả tổng hợp được giữ trong `TimelogSessionProvider` đặt ở cấp trên router (và backend `SessionStore` vẫn là nguồn chân lý để rehydrate), nên chuyển qua lại giữa màn hình Timelog/Nhân sự/Xuất báo cáo không làm mất phiên làm việc.
+- **Styling & UI components chuẩn**: dùng **Tailwind CSS** (v4, entry `src/styles/app.css` + plugin Vite `@tailwindcss/vite`) làm hệ thống styling mặc định và **shadcn/ui** (Radix UI primitives + `cva` + `cn()` từ `src/lib/utils.ts`, cấu hình `components.json`) cho UI primitive. Các primitive chuẩn (Button, Input, Label, Select, Dialog, Table, Card, Badge, Tabs, Toast/Sonner...) đặt tách riêng tại `src/components/ui/`, không chứa logic nghiệp vụ; component nghiệp vụ ở `src/components/*` và `src/pages/*` compose từ các primitive này. Theme/token tập trung bằng CSS variables trong `src/styles/app.css`.
 
 ## Technical Context
 
 **Language/Version**: Rust stable (edition 2021, MSRV theo Tauri v2) cho backend; TypeScript 5.x + React 18/19 (Vite) cho frontend.
 
 **Primary Dependencies**:
-- Frontend: `react`, `react-dom`, `react-router-dom` (v7, dùng `createHashRouter`/`HashRouter` cho Tauri WebView), `@tauri-apps/api`, `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-fs` **không dùng để đọc/ghi trực tiếp tệp nghiệp vụ**, `vite`, `typescript`, `vitest`, `@testing-library/react`.
+- Frontend: `react`, `react-dom`, `react-router-dom` (v7, dùng `createHashRouter`/`HashRouter` cho Tauri WebView), `tailwindcss` v4 + `@tailwindcss/vite`, shadcn/ui (CLI khởi tạo primitive, Radix UI, `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`), `@tauri-apps/api`, `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-fs` **không dùng để đọc/ghi trực tiếp tệp nghiệp vụ**, `vite`, `typescript`, `vitest`, `@testing-library/react`.
 - Backend (Rust): `tauri` v2, `serde`/`serde_json`, `specta` + `tauri-specta` (sinh binding TypeScript có kiểu), `csv`, `encoding_rs`, `chrono`, `uuid`, `thiserror`, `umya-spreadsheet` (thao tác workbook), `zip` + `quick-xml` (vá OOXML cho chart/drawing và giá trị cache công thức), `formulas` hoặc parser công thức nội bộ cho whitelist hàm template, `tempfile` (test và ghi tệp tạm).
 
 **Storage**:
@@ -46,13 +47,18 @@ Cách tiếp cận kỹ thuật:
 - Frontend không truy cập filesystem trực tiếp ngoài cơ chế Tauri (dialog/drag-drop lấy đường dẫn, backend đọc/ghi).
 - Không hardcode chuỗi trạng thái, tên loại công việc, tên sheet, tọa độ hàng/cột/ô Excel ngoài module `constants/`.
 - Mọi công thức phải được tính lại trước khi lưu; không để lại lỗi công thức hoặc tham chiếu sai.
-- Cấu trúc code modular rõ ràng: models/types, constants/enums, services/parsers, excel/exporter, ui/components, pages/hooks, context và router.
-- Định tuyến dùng React Router hash-based (`createHashRouter`/`HashRouter`) phù hợp Tauri WebView; route tập trung ở `src/constants/routes.ts`; state phiên CSV đã nạp phải tồn tại xuyên suốt khi chuyển trang (không phụ thuộc state cục bộ của page bị unmount).
+- Cấu trúc code modular rõ ràng: models/types, constants/enums, services/parsers, excel/exporter, routes, pages, components/ui (primitive shadcn/ui), components nghiệp vụ, hooks, context và lib.
+- Định tuyến dùng React Router hash-based (`createHashRouter`/`HashRouter`) phù hợp Tauri WebView; router/layout route đặt ở `src/routes/`, path/label tập trung ở `src/constants/routes.ts`; state phiên CSV đã nạp phải tồn tại xuyên suốt khi chuyển trang (không phụ thuộc state cục bộ của page bị unmount).
+- Styling dùng Tailwind CSS làm mặc định (token/theme tập trung ở `src/styles/app.css`); UI primitive chuẩn dùng shadcn/ui tách riêng tại `src/components/ui/` (không chứa logic nghiệp vụ), component nghiệp vụ compose từ primitive; hạn chế CSS tùy biến/inline style ngoài giá trị động thực sự cần thiết; giữ accessibility theo Radix (keyboard, focus, ARIA).
 - Xử lý được tiếng Nhật, UTF-8/UTF-8 BOM, dấu phẩy/xuống dòng trong ô CSV có ngoặc kép.
 
 **Scale/Scope**: Báo cáo tháng/kỳ tùy chỉnh (28–31 ngày, có thể 5–6 tuần), hàng chục nhân sự trở lên (vượt số dòng mẫu phải chèn thêm dòng), nhiều tệp CSV trong một phiên; 3 trang UI chính được định tuyến bằng React Router hash (`/timelog` mặc định, `/employees`, `/export`) trong layout chung và các component dùng chung.
 
-**Quyết định làm rõ quan trọng về lịch/hiển thị ngày lễ**: Template `TimeSheet_` có tối đa 5 ngày/tuần (Thứ 2–Thứ 6). Kế hoạch chốt: lưới ngày của mỗi tuần gồm các ngày **Thứ 2–Thứ 6** trong kỳ (bỏ Thứ 7/Chủ nhật); ngày lễ rơi vào Thứ 2–Thứ 6 vẫn có hàng trong lưới để đáp ứng FR-016 về tô xám `A:M` trừ cột `B`, nhưng được đánh dấu `is_holiday`, để trống giờ/comment, **không tính vào ngày làm việc, không tính giờ nghỉ thiếu và không cộng vào tổng**. Quyết định này được ghi rõ trong [research.md](./research.md) (R6).
+**Quyết định làm rõ quan trọng về lịch/hiển thị ngày lễ**: Template `TimeSheet_` có tối đa 5 ngày/tuần (Thứ 2–Thứ 6). Kế hoạch chốt: lưới ngày của mỗi tuần gồm các ngày **Thứ 2–Thứ 6** trong kỳ (bỏ Thứ 7/Chủ nhật); ngày lễ rơi vào Thứ 2–Thứ 6 vẫn có hàng trong lưới cho đáp ứng FR-016, được đánh dấu `is_holiday=true`, tô màu nền phân biệt `A:M` trừ cột `B`, để trống giờ/comment (kể cả khi CSV có dữ liệu ngày đó), **không tính vào ngày làm việc, không tính giờ nghỉ thiếu và không cộng vào các ô tổng**. Quyết định này được ghi rõ trong [research.md](./research.md) (R6).
+
+**Quyết định làm rõ quan trọng về giờ/ngày chuẩn (I2)**: `standard_daily_hours` (mặc định `8.0`, bắt buộc `> 0`) là chuẩn duy nhất dùng cho cả tính `leave_hours` (`max(0, standard_daily_hours - tổng_giờ_ngày)`) lẫn công thức cột D (`=$H$5*$C$5-{leaveHours}`); khi xuất, giá trị này MUST đồng bộ với ô `C5` của template nếu có (dùng `C5` hợp lệ hoặc ghi `standard_daily_hours` vào `C5`) để công thức Excel và phép tính trong backend cùng một chuẩn.
+
+**Quyết định làm rõ quan trọng về ánh xạ nhân sự (I3)**: Khi tổng hợp và hiển thị log, backend/UI MUST giữ nguyên `User` gốc từ CSV (không thay bằng `short_name`/`role`). Việc tra cứu `EmployeeMapping` theo `User` gốc chỉ thực hiện khi xuất báo cáo để lấy `short_name` (tên sheet `TimeSheet_<short_name>`, ô tên nhân sự) và `role` (cột vai trò/C).
 
 ## Constitution Check
 
@@ -60,8 +66,8 @@ Cách tiếp cận kỹ thuật:
 
 | Nguyên tắc / Cổng | Yêu cầu | Cách đáp ứng trong kế hoạch | Trạng thái trước Phase 0 | Trạng thái sau Phase 1 |
 |---|---|---|---|---|
-| I. Tauri + ReactJS/TypeScript (NON-NEGOTIABLE) | Tauri backend Rust + frontend React/TS; xử lý CSV/Excel nặng và file IO ở Rust; giao tiếp qua typed Tauri commands; frontend không đọc/ghi fs trực tiếp; định tuyến React Router hash và giữ state phiên CSV khi chuyển trang | Toàn bộ parser/aggregator/calendar/exporter/recalculator nằm ở `src-tauri/src`; frontend chỉ gọi `invoke` qua `src/services/ipc.ts`; kiểu hợp đồng sinh từ Rust bằng `tauri-specta`, một nguồn duy nhất; `createHashRouter` + `AppLayout` điều hướng 3 màn hình, `TimelogSessionProvider` giữ state file CSV/cảnh báo/tổng hợp ở cấp trên router và rehydrate từ `get_timelog_session` | PASS | PASS |
-| II. Kiến trúc Modular & Nguồn chân lý Duy nhất | Tách models/types, constants/enums, services/parsers, excel/exporter, ui/components, pages/hooks; không hardcode chuỗi trạng thái/loại việc/tên sheet/tọa độ | Cây thư mục chi tiết ở phần dưới; `src-tauri/src/constants/` là nơi duy nhất chứa tên sheet, nhãn 4 loại tiếng Nhật, tên trạng thái, tọa độ ô/hàng/cột/merge/chart/formula builders; frontend chỉ có UI constants; đường dẫn route tập trung ở `src/constants/routes.ts`, layout ở `src/components/layout/`, state phiên ở `src/context/` | PASS | PASS |
+| I. Tauri + ReactJS/TypeScript (NON-NEGOTIABLE) | Tauri backend Rust + frontend React/TS + Tailwind CSS/shadcn UI; xử lý CSV/Excel nặng và file IO ở Rust; giao tiếp qua typed Tauri commands; frontend không đọc/ghi fs trực tiếp; định tuyến React Router hash trong `src/routes/` và giữ state phiên CSV khi chuyển trang | Toàn bộ parser/aggregator/calendar/exporter/recalculator nằm ở `src-tauri/src`; frontend chỉ gọi `invoke` qua `src/services/ipc.ts`; kiểu hợp đồng sinh từ Rust bằng `tauri-specta`, một nguồn duy nhất; `routes/router.tsx` dùng `createHashRouter` + `routes/AppLayout.tsx` điều hướng 3 màn hình, `TimelogSessionProvider` giữ state file CSV/cảnh báo/tổng hợp ở cấp trên router và rehydrate từ `get_timelog_session`; styling bằng Tailwind, primitive shadcn/ui ở `src/components/ui/` | PASS | PASS |
+| II. Kiến trúc Modular & Nguồn chân lý Duy nhất | Tách models/types, constants/enums, services/parsers, excel/exporter, routes, pages, components/ui (primitive shadcn/ui); không hardcode chuỗi trạng thái/loại việc/tên sheet/tọa độ | Cây thư mục chi tiết ở phần dưới; `src-tauri/src/constants/` là nơi duy nhất chứa tên sheet, nhãn 4 loại tiếng Nhật, tên trạng thái, tọa độ ô/hàng/cột/merge/chart/formula builders; frontend chỉ có UI constants; đường dẫn route tập trung ở `src/constants/routes.ts`, router/layout ở `src/routes/`, primitive UI ở `src/components/ui/`, state phiên ở `src/context/`; theme/token Tailwind tập trung ở `src/styles/app.css` | PASS | PASS |
 | III. An toàn File Xuất Excel | Không ghi đè; hậu tố `(1)`, `(2)`... trước phần mở rộng; an toàn cả khi đồng thời/nhiều dấu chấm | `services/output_naming.rs` + `excel/exporter.rs` dùng thuật toán giữ chỗ nguyên tử `create_new`/hard-link trong thư mục đích; kiểm thử riêng cho `(1)` sẵn có, tên nhiều dấu chấm, đa luồng | PASS | PASS |
 | IV. Kiểm thử Bắt buộc | Unit/integration test cho tính toán, tổng hợp, xuất Excel, quy tắc hậu tố; toàn bộ test pass trước khi xong phase | Ma trận kiểm thử chi tiết cho CSV parser, aggregator, calendar/holiday, Excel exporter, recalculator, output naming; fixture template Excel và CSV; cổng chất lượng mỗi phase | PASS | PASS |
 
@@ -91,26 +97,30 @@ specs/001-timelog-excel-report/
 ```text
 src/                                   # Frontend ReactJS + TypeScript (Vite)
 ├── main.tsx                           # Mount React root, render <App />
-├── App.tsx                            # Bọc TimelogSessionProvider + render RouterProvider (hash router)
-├── router.tsx                         # createHashRouter: AppLayout + 3 route, index redirect, wildcard fallback
+├── App.tsx                            # Bọc TimelogSessionProvider + render RouterProvider (từ routes/router.tsx)
+├── routes/
+│   ├── router.tsx                     # createHashRouter: AppLayout + 3 route, index redirect, wildcard fallback
+│   └── AppLayout.tsx                  # Layout route: header, NavLink, <Outlet />, error boundary
+├── pages/                             # Component cấp trang gắn với route
+│   ├── TimelogPage.tsx                # Route /timelog: nạp/xóa CSV, xem tổng hợp theo nhân sự/ngày, cảnh báo
+│   ├── EmployeesPage.tsx              # Route /employees: CRUD map nhân sự & lưu
+│   └── ExportPage.tsx                 # Route /export: chọn kỳ, ghi đè ngày/ngày chuẩn/ngày lễ, xuất Excel
 ├── components/
-│   ├── layout/                        # AppLayout (header, NavLink, <Outlet />, error boundary)
-│   ├── common/                        # Button, DataTable, ErrorBanner, EmptyState, ConfirmDialog
+│   ├── ui/                            # shadcn/ui primitives (button.tsx, input.tsx, dialog.tsx, table.tsx, select.tsx, ...); không chứa logic nghiệp vụ
+│   ├── common/                        # Component dùng chung compose từ ui/: DataTable, ErrorBanner, EmptyState, ConfirmDialog
 │   ├── files/                         # CsvDropzone, ImportedFileList, FileWarningList
 │   ├── timelog/                       # DailySummaryTable, CategoryHoursCell, CommentCell
 │   ├── employees/                     # EmployeeMappingTable, EmployeeMappingForm
 │   └── report/                        # MonthPeriodPicker, ReportOverrideForm, HolidayEditor, ExportResultPanel
 ├── context/
 │   └── TimelogSessionContext.tsx      # Provider giữ state phiên CSV (files/warnings/summaries) xuyên suốt route
-├── pages/
-│   ├── TimelogPage.tsx                # Route /timelog: nạp/xóa CSV, xem tổng hợp theo nhân sự/ngày, cảnh báo
-│   ├── EmployeesPage.tsx              # Route /employees: CRUD map nhân sự & lưu
-│   └── ExportPage.tsx                 # Route /export: chọn kỳ, ghi đè ngày/ngày chuẩn/ngày lễ, xuất Excel
 ├── hooks/
 │   ├── useTimelogFiles.ts             # State phiên nạp file + gọi IPC + cập nhật tổng hợp (dùng bởi context provider)
 │   ├── useEmployeeMappings.ts         # CRUD/validation client-side trước khi lưu
 │   ├── useReportConfig.ts             # Cấu hình kỳ báo cáo + preview calendar + export
 │   └── useTauriCommand.ts             # loading/error wrapper cho IPC
+├── lib/
+│   └── utils.ts                       # cn() = clsx + tailwind-merge và tiện ích UI dùng chung
 ├── models/
 │   ├── generated/bindings.ts          # Sinh tự động từ Rust (tauri-specta); không sửa tay
 │   └── ui.ts                          # Kiểu view-model thuần UI (không chứa luật nghiệp vụ)
@@ -121,7 +131,7 @@ src/                                   # Frontend ReactJS + TypeScript (Vite)
 │   ├── ipc.ts                         # Nơi duy nhất gọi invoke(); wrapper có kiểu cho từng command
 │   └── errorMapper.ts                 # Map AppError code sang thông điệp người dùng
 └── styles/
-    └── app.css
+    └── app.css                        # Entry Tailwind v4 (@import "tailwindcss"), CSS variables/theme token, style nền toàn cục
 
 tests/                                 # Frontend tests (vitest + @testing-library/react)
 ├── unit/
@@ -207,15 +217,15 @@ src-tauri/                             # Backend Rust (Tauri v2)
         └── xlsx_assertions.rs
 ```
 
-**Structure Decision**: Chọn mô hình **desktop app hai tầng trong một repository** (`src/` React/TS + `src-tauri/` Rust), không tách workspace thừa. Backend Rust giữ toàn bộ domain models, constants nghiệp vụ/Excel, parser, aggregator, calendar, exporter, recalculator và persistence; frontend chỉ chứa UI components/pages/hooks, models sinh tự động từ Rust, constants hiển thị UI, context giữ phiên UI và adapter IPC duy nhất; điều hướng do `react-router-dom` hash router + `AppLayout` đảm nhiệm. Constants tọa độ Excel chỉ tồn tại ở `src-tauri/src/constants/excel_layout/`.
+**Structure Decision**: Chọn mô hình **desktop app hai tầng trong một repository** (`src/` React/TS + `src-tauri/` Rust), không tách workspace thừa. Backend Rust giữ toàn bộ domain models, constants nghiệp vụ/Excel, parser, aggregator, calendar, exporter, recalculator và persistence; frontend chỉ chứa routes/pages/components/hooks, models sinh tự động từ Rust, constants hiển thị UI, context giữ phiên UI và adapter IPC duy nhất; điều hướng do `react-router-dom` hash router đặt tại `src/routes/` + `AppLayout` đảm nhiệm; styling dùng Tailwind CSS (token tập trung ở `src/styles/app.css`) và UI primitive chuẩn shadcn/ui tách riêng tại `src/components/ui/` (cấu hình `components.json` ở root frontend, tiện ích `cn()` ở `src/lib/utils.ts`). Constants tọa độ Excel chỉ tồn tại ở `src-tauri/src/constants/excel_layout/`.
 
 ## Kiến trúc & luồng dữ liệu
 
-0. **Điều hướng & bảo toàn trạng thái phiên UI**: `main.tsx` render `App`; `App.tsx` bọc `TimelogSessionProvider` (dùng `useTimelogFiles` một lần ở cấp ứng dụng, giữ `files`/`warnings`/`summaries` và các action) quanh `RouterProvider` của `router.tsx`. Router dùng `createHashRouter` (tương thích Tauri WebView, không cần server fallback cho History API) với root route `AppLayout` (header + `NavLink` cho `/timelog`, `/employees`, `/export` + `<Outlet />` + error boundary), index redirect về `/timelog`, wildcard fallback về route mặc định. Vì provider nằm ngoài router và `AppLayout` không unmount khi đổi route con, người dùng nạp CSV ở `/timelog`, mở `/employees` rồi quay lại `/timelog` hay sang `/export` vẫn thấy nguyên danh sách file, cảnh báo và tổng hợp; nếu WebView tải lại, provider có thể rehydrate từ `get_timelog_session` (backend `SessionStore` là nguồn chân lý). `TimelogPage` và `ExportPage` đọc state phiên qua `useTimelogSession()` thay vì tự giữ state cục bộ.
-1. **Nạp CSV**: UI gọi dialog/drag-drop của Tauri để lấy đường dẫn → `ipc.ts` gọi `import_timelog_files(paths)` → `csv_parser` đọc tệp, trả `ParsedFile` (dòng hợp lệ + cảnh báo) → `session_store` thêm vào phiên theo thứ tự nạp → `aggregator` tổng hợp lại toàn bộ → trả `TimelogSessionView { files, warnings, summaries }` để UI hiển thị ngay.
+0. **Điều hướng & bảo toàn trạng thái phiên UI**: `main.tsx` render `App`; `App.tsx` bọc `TimelogSessionProvider` (dùng `useTimelogFiles` một lần ở cấp ứng dụng, giữ `files`/`warnings`/`summaries` và các action) quanh `RouterProvider` của `routes/router.tsx`. Router dùng `createHashRouter` (tương thích Tauri WebView, không cần server fallback cho History API) với root route `routes/AppLayout.tsx` (header + `NavLink` cho `/timelog`, `/employees`, `/export` + `<Outlet />` + error boundary), index redirect về `/timelog`, wildcard fallback về route mặc định. Layout, nút, bảng, dialog... dùng primitive từ `src/components/ui/` (shadcn/ui) và class Tailwind theo token ở `src/styles/app.css`. Vì provider nằm ngoài router và `AppLayout` không unmount khi đổi route con, người dùng nạp CSV ở `/timelog`, mở `/employees` rồi quay lại `/timelog` hay sang `/export` vẫn thấy nguyên danh sách file, cảnh báo và tổng hợp; nếu WebView tải lại, provider có thể rehydrate từ `get_timelog_session` (backend `SessionStore` là nguồn chân lý). `TimelogPage` và `ExportPage` đọc state phiên qua `useTimelogSession()` thay vì tự giữ state cục bộ.
+1. **Nạp CSV**: UI gọi dialog/drag-drop của Tauri để lấy đường dẫn → `ipc.ts` gọi `import_timelog_files(paths)` → `csv_parser` đọc tệp, trả `ParsedFile` (dòng hợp lệ + cảnh báo) → `session_store` thêm vào phiên theo thứ tự nạp → `aggregator` tổng hợp lại toàn bộ theo `User` gốc từ CSV (không ánh xạ map nhân sự) → trả `TimelogSessionView { files, warnings, summaries }` để UI hiển thị log với đúng `User` gốc.
 2. **Xóa CSV**: UI gọi `remove_timelog_file(fileId)` → backend xóa khỏi phiên → tổng hợp lại từ các file còn lại → trả snapshot mới; không cần thao tác thủ công khác.
-3. **Map nhân sự**: UI gọi `list_employee_mappings` / `save_employee_mappings`; backend validate (rỗng/trùng/tên sheet hợp lệ) rồi ghi JSON nguyên tử vào app config dir. Khi export, `employee_resolver` ánh xạ `User` (tên thật) → `EmployeeMapping`; nhân sự chưa map dùng tên viết tắt tạm hợp lệ + vai trò rỗng và sinh cảnh báo trong `ExportResult`.
-4. **Xuất Excel**: UI dựng `MonthlyReportConfig` (mặc định từ tháng/năm + holiday config, cho ghi đè `periodStart`, `periodEnd`, `standardDays`, `holidays`) → có thể gọi `preview_report_calendar` để xem trước tuần/ngày → gọi `export_excel_report(config)` → backend validate template/config, lọc nhân sự có ít nhất 1 dòng hợp lệ trong kỳ, dựng toàn bộ workbook, tính lại công thức, ghi tệp tên duy nhất không ghi đè → trả `ExportResult { outputPath, fileName, sheetNames, recalculatedCells, warnings }`.
+3. **Map nhân sự**: UI gọi `list_employee_mappings` / `save_employee_mappings`; backend validate (rỗng/trùng/tên sheet hợp lệ) rồi ghi JSON nguyên tử vào app config dir. Bước tổng hợp/hiển thị log không dùng map; chỉ khi export, `employee_resolver` mới tra cứu `EmployeeMapping` theo `User` gốc từ CSV để lấy `short_name` (tên sheet/cột B/tên nhân sự) và `role` (cột C/vai trò báo cáo); nhân sự chưa map dùng tên viết tắt tạm hợp lệ + vai trò rỗng và sinh cảnh báo trong `ExportResult`.
+4. **Xuất Excel**: UI dựng `MonthlyReportConfig` (mặc định từ tháng/năm + holiday config, cho ghi đè `periodStart`, `periodEnd`, `standardDays`, `holidays`; `standardDailyHours` mặc định 8.0, >0 và được đồng bộ với ô `C5` template nếu có) → có thể gọi `preview_report_calendar` để xem trước tuần/ngày → gọi `export_excel_report(config)` → backend validate template/config, lọc nhân sự có ít nhất 1 dòng hợp lệ trong kỳ, dựng toàn bộ workbook, tính lại công thức, ghi tệp tên duy nhất không ghi đè → trả `ExportResult { outputPath, fileName, sheetNames, recalculatedCells, warnings }`.
 
 ## Models & Constants bắt buộc
 
@@ -225,9 +235,9 @@ src-tauri/                             # Backend Rust (Tauri v2)
 |---|---|---|
 | `IssueCategory` | `MAIN_WORK`, `SUPPORT`, `WAITING`, `OVERTIME` (serde `SCREAMING_SNAKE_CASE`) | Nhãn tiếng Nhật chỉ tra qua constant `constants::categories`; không hardcode chuỗi ở parser/aggregator/exporter |
 | `TimelogRow` | `source_file_id`, `source_file_name`, `source_line`, `date`, `user`, `issue_raw`, `category`, `comment`, `hours` | Chỉ chứa dòng hợp lệ; `hours` hữu hạn ≥ 0; ngày đã parse; category thuộc đúng 4 loại |
-| `DailyUserSummary` | `user`, `date`, `main_work_hours`, `support_hours`, `waiting_hours`, `overtime_hours`, `total_hours`, `comments: Vec<String>` | Khóa `(user, date)`; mỗi loại ≥ 0; `total_hours` = tổng 4 loại; comments theo thứ tự nạp, mỗi comment một phần tử, bỏ comment rỗng |
-| `EmployeeMapping` | `short_name`, `full_name`, `role` | `short_name`/`full_name` không rỗng sau trim; `short_name` duy nhất không phân biệt hoa thường; `short_name` an toàn làm tên sheet (`TimeSheet_` + chuỗi ≤ 31 ký tự, không chứa `\ / ? * [ ] :`) |
-| `MonthlyReportConfig` | `year`, `month`, `period_start`, `period_end`, `standard_days`, `standard_daily_hours`, `holidays`, `output_dir`, `template_path`, `export_date` | `period_start ≤ period_end`; `standard_days ≥ 1`; `standard_daily_hours > 0`; `holidays` chuẩn hóa sort/dedup; thiếu kỳ lễ thì chỉ trừ Thứ 7/CN |
+| `DailyUserSummary` | `user`, `date`, `main_work_hours`, `support_hours`, `waiting_hours`, `overtime_hours`, `total_hours`, `comments: Vec<String>` | Khóa `(user, date)`; `user` MUST giữ nguyên `User` gốc từ CSV khi tổng hợp/hiển thị log (không ánh xạ sang `short_name`/`role`); mỗi loại ≥ 0; `total_hours` = tổng 4 loại; comments theo thứ tự nạp, mỗi comment một phần tử, bỏ comment rỗng |
+| `EmployeeMapping` | `short_name`, `full_name`, `role` | `short_name`/`full_name` không rỗng sau trim; `short_name` duy nhất không phân biệt hoa thường; `short_name` an toàn làm tên sheet (`TimeSheet_` + chuỗi ≤ 31 ký tự, không chứa `\ / ? * [ ] :`); map chỉ áp dụng khi xuất báo cáo (tra theo `User` gốc từ CSV) |
+| `MonthlyReportConfig` | `year`, `month`, `period_start`, `period_end`, `standard_days`, `standard_daily_hours`, `holidays`, `output_dir`, `template_path`, `export_date` | `period_start ≤ period_end`; `standard_days ≥ 1`; `standard_daily_hours > 0` (mặc định 8.0, đồng bộ với ô `C5` template nếu có, dùng chung cho `leave_hours` và công thức cột D); `holidays` chuẩn hóa sort/dedup; thiếu kỳ lễ thì chỉ trừ Thứ 7/CN |
 | `FileEntry` | `id`, `file_name`, `path`, `loaded_order`, `row_count`, `valid_row_count`, `warning_count`, `status` (`OK`/`WITH_WARNINGS`/`FAILED`) | File lỗi toàn bộ vẫn có entry trạng thái `FAILED` + cảnh báo mức file; không làm mất dữ liệu file hợp lệ khác |
 
 Model hỗ trợ (chi tiết ở [data-model.md](./data-model.md)): `RowWarning`, `ParsedFile`, `HolidayConfig`, `ReportCalendar`, `ReportWeek`, `ReportDay`, `ReportDayType`, `ExportResult`, `ExportSummary`, `AppError`, `AppErrorCode`.
@@ -240,7 +250,7 @@ Model hỗ trợ (chi tiết ở [data-model.md](./data-model.md)): `RowWarning`
 | `constants/categories.rs` | 4 nhãn tiếng Nhật + ánh xạ enum/parser | `主業務`, `サポート作業`, `作業待ち`, `残業` |
 | `constants/status.rs` | Chuỗi đánh giá, từ khóa COUNTIF, ngưỡng cảnh báo | `【要警戒 / Cảnh báo】`, `【要注意 / Lưu ý】`, `【健全 / Tốt】`, `0.85` |
 | `constants/csv_schema.rs` | Tiêu đề cột CSV bắt buộc | `Date`, `User`, `Issue`, `Comment`, `Hours` |
-| `constants/calendar.rs` | Thứ tiếng Nhật, format nhãn tuần/kỳ/quy mô, giờ chuẩn mặc định | `月`…`日`, `Week{n} ({weekday} {MM}/{DD})`, `YYYY/MM/DD->YYYY/MM/DD`, `{n}名`, `8.0` |
+| `constants/calendar.rs` | Thứ tiếng Nhật, format nhãn tuần/kỳ/quy mô, giờ chuẩn mặc định (`standard_daily_hours`) | `月`…`日`, `Week{n} ({weekday} {MM}/{DD})`, `YYYY/MM/DD->YYYY/MM/DD`, `{n}名`, `DEFAULT_STANDARD_DAILY_HOURS = 8.0` |
 | `constants/export.rs` | Tên template, base name, phần mở rộng, format ngày, hậu tố | `実績稼働時間管理表_製造第二課.xlsx`, `実績稼働時間管理表_製造第二課`, `xlsx`, `({n})` |
 | `constants/excel_layout/summary.rs` | Toàn bộ ô/hàng/cột/merge/cột dữ liệu sheet `実績稼働時間` | `H4`, `H5`, `L4`, `C5`, `M5`, hàng header 8, hàng nhân sự đầu 9, hàng tổng mẫu 10, cột A–M |
 | `constants/excel_layout/timesheet.rs` | Toàn bộ ô/hàng/cột/merge/màu xám sheet `TimeSheet_` | hàng header 5, hàng ngày đầu 6, khối tuần mẫu 6–10, hàng tổng mẫu 11, cột A–M, màu xám `FFD9D9D9` |
@@ -270,18 +280,18 @@ Bảng tọa độ đầy đủ theo từng ô/hàng/cột/merge/chart nằm tro
 - Helper `safe_unmerge_range` bỏ các merge giao cắt trước khi ghi; `safe_merge(range)` kiểm tra vùng chưa bị merge che, tránh chồng lấn, và chỉ merge khi vùng có ≥ 2 ô.
 - Với mỗi tuần Thứ 2–Chủ nhật cắt theo `[period_start, period_end]`, lấy danh sách ngày Thứ 2–Thứ 6 trong kỳ (bỏ Thứ 7/CN); ngày lễ vẫn giữ hàng nhưng đánh dấu `is_holiday`. Tuần không có ngày Thứ 2–Thứ 6 nào trong kỳ thì bỏ qua; các tuần còn lại đánh số `Week1`, `Week2`... liên tục.
 - Với tuần có `k` ngày (1 ≤ `k` ≤ 5): ghi No theo mẫu (1..k trong tuần), ghi nhãn cột C `Week<n> (<thứ JP> <MM/DD>)`; merge cột B `B{start}:B{end}` **chỉ khi `end > start`** (tuần 1 ngày thì để ô B đơn, không merge); mỗi hàng ngày merge `J{r}:L{r}`; nếu vùng `B` tuần trước/sau chưa unmerge thì unmerge trước để tránh lỗi khi tuần ít hơn 5 ngày.
-- Dòng tổng luôn nằm ngay dưới ngày cuối cùng (`totalRow = firstDayRow + totalDays`), merge `A{totalRow}:C{totalRow}` và `J{totalRow}:L{totalRow}` nếu cần; công thức `SUM` dùng đúng dải `{col}{firstDayRow}:{col}{lastDayRow}`.
+- Dòng tổng luôn nằm ngay dưới ngày cuối cùng (`totalRow = firstDayRow + totalDays`), merge `A{totalRow}:C{totalRow}` và `J{totalRow}:L{totalRow}` nếu cần; công thức tổng dùng đúng dải `{col}{firstDayRow}:{col}{lastDayRow}` nhưng MUST loại trừ các dòng ngày lễ (`is_holiday=true`) khỏi kết quả tổng.
 
 ### 4. Dữ liệu & công thức từng sheet
 
 - **`TimeSheet_<shortName>`**:
   - Cột D = `主業務`, E = `サポート作業`, F = `残業` (OT), G = `作業待ち` — tuân thủ header template chuẩn và Assumptions của spec (khác thứ tự mô tả ban đầu ở F/G, template được ưu tiên).
   - Hàng ngày: H = `=D{r}+E{r}+F{r}` (giờ làm thực), I = `=D{r}+E{r}+F{r}+G{r}` (tổng ghi nhận); J:L chứa comment merge `J{r}:L{r}` (mỗi comment một dòng, comment rỗng không tạo dòng thừa); M để trống/ghi chú theo template.
-  - Ngày lễ: tô nền xám (fill solid, màu trong constant) cho các cột `A` và `C:M` (tức toàn dải `A:M` **trừ cột `B` đang merge theo tuần**); giờ/comment để trống hoặc 0, không đưa vào tổng và công thức giờ nghỉ; vẫn giữ nhãn ngày ở cột C theo mẫu.
-  - Dòng tổng: D–I là `=SUM({col}{firstDayRow}:{col}{lastDayRow})`.
+  - Ngày lễ (`ReportDay.is_holiday = true`, rơi vào Thứ 2–Thứ 6): vẫn giữ dòng và nhãn ngày ở cột C; tô nền phân biệt (fill solid màu xám trong constant) cho các cột `A` và `C:M` (tức toàn dải `A:M` **trừ cột `B` đang merge theo tuần**); giờ/comment để trống (không ghi giờ kể cả khi CSV có dữ liệu ngày đó), không đưa vào tổng, công thức tổng cộng và tính `leave_hours` của nhân sự.
+  - Dòng tổng: D–I là công thức tổng từ `firstDayRow` đến `lastDayRow` nhưng MUST loại trừ các dòng ngày lễ (`is_holiday=true`) khỏi kết quả.
 - **`実績稼働時間`**:
-  - `H4` = kỳ dạng `YYYY/MM/DD->YYYY/MM/DD` (theo `period_start`/`period_end`, mặc định tháng đã chọn); `H5` = `standard_days` (mặc định số ngày của tháng/kỳ, có thể ghi đè); `L4` = `<N>名` theo số nhân sự thực tế trong báo cáo; `C5` giữ giá trị giờ/ngày chuẩn từ template (mặc định 8); `M5` giữ ngưỡng cảnh báo từ template (0.75); không ghi đè nhãn tĩnh.
-  - Mỗi nhân sự tại hàng `r` (bắt đầu 9): A = No tăng dần 1..N; B = tên viết tắt; C = vai trò từ map (rỗng nếu chưa map); D = `=$H$5*$C$5-{leaveHours}` với `leaveHours` = tổng `max(0, 8 - tổng_giờ_ngày)` trên các ngày làm việc (Thứ 2–Thứ 6, không phải ngày lễ) có ít nhất một dòng timelog của nhân sự, bỏ qua cuối tuần/ngày lễ/ngày không có dữ liệu; E–H = tham chiếu tuyệt đối tới các ô tổng thực tế của `TimeSheet_<shortName>`: E→`$D$<totalRow>`, F→`$E$<totalRow>`, G→`$F$<totalRow>`, H→`$G$<totalRow>` (ví dụ `=TimeSheet_AnhQTV!$D$<totalRow>`, không cố định hàng 50); I = `=E{r}+F{r}+G{r}`; J = `=I{r}/$C$5`; K = `=IF((D{r})>0,I{r}/(D{r}),0)`; L theo template; M giữ công thức đánh giá theo `M5`/`K{r}` nhưng dùng hằng trạng thái tập trung.
+  - `H4` = kỳ dạng `YYYY/MM/DD->YYYY/MM/DD` (theo `period_start`/`period_end`, mặc định tháng đã chọn); `H5` = `standard_days` (mặc định số ngày của tháng/kỳ, có thể ghi đè); `L4` = `<N>名` theo số nhân sự thực tế trong báo cáo; `C5` đồng bộ với `standard_daily_hours` (mặc định 8.0 khi template không có `C5` hợp lệ; nếu template có `C5` hợp lệ > 0 thì dùng giá trị đó làm chuẩn, ngược lại ghi `standard_daily_hours` vào `C5`); `M5` giữ ngưỡng cảnh báo từ template (0.75); không ghi đè nhãn tĩnh.
+  - Mỗi nhân sự tại hàng `r` (bắt đầu 9): A = No tăng dần 1..N; B = `short_name` lấy từ map khi export; C = `role` lấy từ map khi export (rỗng nếu chưa map); D = `=$H$5*$C$5-{leaveHours}` với `leaveHours` = tổng `max(0, standard_daily_hours - tổng_giờ_ngày)` trên các ngày làm việc (Thứ 2–Thứ 6, không phải ngày lễ) có ít nhất một dòng timelog của nhân sự, bỏ qua cuối tuần/ngày lễ/ngày không có dữ liệu, dùng đúng `standard_daily_hours` đã đồng bộ với `$C$5`; E–H = tham chiếu tuyệt đối tới các ô tổng thực tế của `TimeSheet_<shortName>`: E→`$D$<totalRow>`, F→`$E$<totalRow>`, G→`$F$<totalRow>`, H→`$G$<totalRow>` (ví dụ `=TimeSheet_AnhQTV!$D$<totalRow>`, không cố định hàng 50); I = `=E{r}+F{r}+G{r}`; J = `=I{r}/$C$5`; K = `=IF((D{r})>0,I{r}/(D{r}),0)`; L theo template; M giữ công thức đánh giá theo `M5`/`K{r}` nhưng dùng hằng trạng thái tập trung.
   - Dòng tổng tại `t = 9 + N`: D–J dùng `=SUM({col}9:{col}{t-1})` (dải động từ hàng nhân sự đầu đến ngay trên dòng tổng), K tính theo tổng D/G/I, M dùng `COUNTIF` trên dải trạng thái `M9:M{t-1}` với từ khóa/nhãn từ constants.
 - **`集計_Dashboard`**:
   - `A6:H6` tham chiếu dòng tổng thực tế `t` của `実績稼働時間`: A6←D{t}, B6←E{t}, C6←F{t}, D6←G{t}, E6←H{t}, F6←I{t}, G6←J{t}, H6←K{t}; `I6` = `=COUNTIF(実績稼働時間!M9:M{t-1},"*要警戒*")` (hoặc dải động tương đương theo constants).
@@ -327,8 +337,8 @@ Bảng tọa độ đầy đủ theo từng ô/hàng/cột/merge/chart nằm tro
 - Cùng nhân sự/cùng ngày nhiều dòng rải rác nhiều file: cộng đúng giờ từng loại, `total_hours` = tổng 4 loại, đủ cả 4 loại hoặc một số loại = 0.
 - Comment nối theo thứ tự nạp, phân tách `\n`, mỗi comment một dòng; comment rỗng không tạo dòng trống; giữ đúng nội dung comment (kể cả comment có xuống dòng sẵn trong ô CSV).
 - Xóa file → tổng hợp lại đúng từ các file còn lại; xóa hết → danh sách rỗng; các bản ghi sắp xếp ổn định theo user/date.
-- Ánh xạ `EmployeeMapping` theo tên thật; nhân sự chưa map → tên viết tắt tạm đã chuẩn hóa (hợp lệ làm tên sheet, ≤ giới hạn độ dài), vai trò rỗng, sinh cảnh báo; xử lý trùng tên viết tắt tạm.
-- Tổng hợp giờ nghỉ thiếu (`shortfall`): ngày làm có timelog tổng 6.5h → thiếu 1.5h; tổng ≥ 8h → 0; đúng 8h → 0; bỏ qua ngày không có timelog; bỏ qua Thứ 7/CN/ngày lễ kể cả có dữ liệu.
+- `DailyUserSummary.user` giữ nguyên `User` gốc từ CSV (không thay bằng `short_name`/`role`); ánh xạ `EmployeeMapping` chỉ thực hiện ở tầng export: nhân sự chưa map → tên viết tắt tạm đã chuẩn hóa (hợp lệ làm tên sheet, ≤ giới hạn độ dài), vai trò rỗng, sinh cảnh báo; xử lý trùng tên viết tắt tạm.
+- Tính `leave_hours` (shortfall) dùng chung `standard_daily_hours`: với mặc định 8h, ngày làm có timelog tổng 6.5h → thiếu 1.5h; tổng ≥ 8h → 0; đúng 8h → 0; kiểm thử thêm giá trị cấu hình khác 8 (ví dụ 7.5h) để xác nhận không còn số 8 cứng; bỏ qua ngày không có timelog; bỏ qua Thứ 7/CN/ngày lễ kể cả có dữ liệu; `leave_hours` dùng cùng giá trị đã đồng bộ với `C5`.
 
 **Calendar/Holiday (`services/calendar.rs`)**
 - Kỳ mặc định theo tháng/năm; ghi đè `period_start`/`period_end`; kỳ cắt qua nhiều tháng; kiểm tra lỗi start > end.
@@ -348,8 +358,9 @@ Bảng tọa độ đầy đủ theo từng ô/hàng/cột/merge/chart nằm tro
 
 **`export_integration.rs`** (dùng `tests/fixtures/template_standard.xlsx` + CSV mẫu, mở lại tệp kết quả bằng thư viện XLSX để kiểm tra):
 - Tệp mở thành công, đủ sheet `実績稼働時間`, `集計_Dashboard` và đúng các `TimeSheet_<shortName>` cho từng nhân sự có dữ liệu trong kỳ; template gốc có hash không đổi.
-- `実績稼働時間`: `H4`, `H5`, `L4` đúng; bắt đầu `A9`; dòng tổng ở `9 + N`; D có `=$H$5*$C$5-<leave>` đúng giá trị thiếu giờ; E–H là ref chéo tuyệt đối tới đúng dòng tổng thực tế của từng `TimeSheet_*`; I/J/K/M đúng công thức; dòng tổng dùng `SUM` dải động `9..t-1`.
-- `TimeSheet_*`: cột C đúng nhãn tuần/ngày, ngày Thứ 7/CN không có hàng; mỗi tuần merge `B` đúng vùng kể cả tuần < 5 ngày (tuần 1 ngày không merge); `J:L` merge từng ngày, comment đầy đủ đúng thứ tự/xuống dòng; giá trị D/E/F/G đúng map (D=主業務, E=サポート作業, F=残業, G=作業待ち); H/I đúng công thức; ngày lễ được tô xám cột A và C:M, **cột B bên trong merge không bị tô**, không tính vào tổng; dòng tổng D–I `SUM` từ ngày đầu đến ngày cuối thực tế.
+- `実績稼働時間`: `H4`, `H5`, `L4` đúng; bắt đầu `A9`; dòng tổng ở `9 + N`; D có `=$H$5*$C$5-<leave>` đúng giá trị thiếu giờ tính bằng `standard_daily_hours` (đồng bộ `C5`, kiểm thử cả cấu hình khác 8); B/C lấy `short_name`/`role` từ map theo `User` gốc; E–H là ref chéo tuyệt đối tới đúng dòng tổng thực tế của từng `TimeSheet_*`; I/J/K/M đúng công thức; dòng tổng dùng `SUM` dải động `9..t-1`.
+- `TimeSheet_*`: cột C đúng nhãn tuần/ngày, ngày Thứ 7/CN không có hàng; mỗi tuần merge `B` đúng vùng kể cả tuần < 5 ngày (tuần 1 ngày không merge); `J:L` merge từng ngày, comment đầy đủ đúng thứ tự/xuống dòng; giá trị D/E/F/G đúng map (D=主業務, E=サポート作業, F=残業, G=作業待ち); H/I đúng công thức; ngày lễ rơi vào Thứ 2–Thứ 6 vẫn có dòng (`is_holiday=true`, nhãn ngày ở cột C) và được tô xám cột A và C:M, **cột B bên trong merge không bị tô**, không ghi giờ/comment kể cả khi CSV có dữ liệu ngày lễ, không tính vào tổng và `leave_hours`; dòng tổng D–I cộng từ ngày đầu đến ngày cuối thực tế nhưng loại trừ dòng ngày lễ.
+- I3: dữ liệu tổng hợp/log trả về UI giữ nguyên `User` gốc từ CSV; chỉ tệp Excel xuất ra mới dùng `short_name` (tên sheet, cột B, tên nhân sự) và `role` (cột C/vai trò) từ map.
 - Trường hợp vượt khung template (nhiều nhân sự, kỳ nhiều tuần) → hàng được chèn thêm, dòng tổng/công thức/merge vẫn đúng vị trí.
 - `集計_Dashboard`: `A6:I6` trỏ dòng tổng thực tế; `A10:I...` đúng ref từng nhân sự; chart giữ nguyên định dạng/biểu đồ, neo ở `A{lastMemberRow + 2}`, series `$C$10:$C${lastMemberRow}`, category `$A$10:$A${lastMemberRow}`; sheet XML vẫn chứa chart part và conditional formatting không bị mất.
 - Recalculation: đọc cached values của mọi ô công thức (TimeSheet totals, Summary D–M, Dashboard A6:I…) khớp 100% với tính toán độc lập bằng Rust (giờ làm thực, giờ chuẩn, ngày công, tỷ lệ, tổng cảnh báo); không có lỗi công thức/`#REF!`/`#DIV/0!`; `calcPr@fullCalcOnLoad` được bật.
@@ -363,7 +374,7 @@ Bảng tọa độ đầy đủ theo từng ô/hàng/cột/merge/chart nằm tro
 
 - `useTimelogFiles`: thêm/xóa file cập nhật danh sách + tổng hợp + cảnh báo từ mock IPC; trạng thái rỗng; lỗi IPC hiển thị thông điệp theo `AppErrorCode`.
 - `useEmployeeMappings`: kiểm tra lỗi rỗng/trùng tên viết tắt trước khi gọi lưu; hiển thị lỗi backend; lưu thành công cập nhật danh sách.
-- `useReportConfig`: mặc định tháng, ghi đè khoảng ngày/ngày chuẩn/danh sách lễ, gọi preview calendar và export; hiển thị kết quả tên tệp `(n)`.
+- `useReportConfig`: mặc định tháng, ghi đè khoảng ngày/ngày chuẩn/danh sách lễ (và `standard_daily_hours` mặc định 8, > 0, đồng bộ `C5`), gọi preview calendar và export; hiển thị kết quả tên tệp `(n)`.
 - `constants/ui.test.ts`: không có chuỗi tọa độ Excel/tên sheet nghiệp vụ xuất hiện ngoài constants backend; mọi mã lỗi có thông điệp; route/path trong `src/constants/routes.ts` hợp lệ và duy nhất.
 - `routing-flow.test.tsx`: render ứng dụng với hash router; route mặc định `/timelog`; điều hướng qua `NavLink` giữa `/timelog` → `/employees` → `/export`; `active` state đúng; wildcard/index redirect về `/timelog`; sau khi nạp CSV ở `/timelog`, chuyển trang rồi quay lại thì danh sách file/cảnh báo/tổng hợp vẫn còn (provider không bị reset) và `ExportPage` nhận cùng phiên dữ liệu.
 

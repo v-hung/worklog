@@ -11,7 +11,9 @@ import {
 import {
   APP_ROUTES,
   DEFAULT_ROUTE,
+  DEFAULT_ROUTE_PATH,
   getRouteLabel,
+  getRoutePath,
   isUiTabId,
 } from '@/constants/routes';
 
@@ -50,6 +52,24 @@ const EXPECTED_WARNING_CODES = [
 const EXPECTED_FILE_STATUSES = ['OK', 'WITH_WARNINGS', 'FAILED'] as const;
 
 const CONSTANTS_DIR = path.resolve(process.cwd(), 'src', 'constants');
+const BINDINGS_PATH = path.resolve(
+  process.cwd(),
+  'src',
+  'models',
+  'generated',
+  'bindings.ts',
+);
+
+function parseBindingsUnion(typeName: string): string[] {
+  const source = readFileSync(BINDINGS_PATH, 'utf8');
+  const match = new RegExp(
+    `export type ${typeName} = ([^;]+);`,
+  ).exec(source);
+  if (!match) {
+    throw new Error(`Cannot find exported union type ${typeName} in bindings`);
+  }
+  return Array.from(match[1].matchAll(/"([^"]+)"/g), (item) => item[1]);
+}
 
 function collectTypeScriptFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -88,6 +108,26 @@ describe('frontend constants/ui', () => {
     }
   });
 
+  it('covers every AppErrorCode, WarningCode and FileStatus generated from Rust bindings', () => {
+    expect(parseBindingsUnion('AppErrorCode').sort()).toEqual(
+      Object.keys(APP_ERROR_MESSAGES).sort(),
+    );
+    expect(parseBindingsUnion('WarningCode').sort()).toEqual(
+      Object.keys(WARNING_MESSAGES).sort(),
+    );
+    expect(parseBindingsUnion('FileStatus').sort()).toEqual(
+      Object.keys(FILE_STATUS_LABELS).sort(),
+    );
+    for (const code of parseBindingsUnion('AppErrorCode')) {
+      expect(APP_ERROR_MESSAGES[code as keyof typeof APP_ERROR_MESSAGES].trim())
+        .not.toBe('');
+    }
+    for (const code of parseBindingsUnion('WarningCode')) {
+      expect(WARNING_MESSAGES[code as keyof typeof WARNING_MESSAGES].trim())
+        .not.toBe('');
+    }
+  });
+
   it('provides labels for every FileStatus and non-empty shared UI text', () => {
     expect(Object.keys(FILE_STATUS_LABELS).sort()).toEqual(
       [...EXPECTED_FILE_STATUSES].sort(),
@@ -96,6 +136,8 @@ describe('frontend constants/ui', () => {
       expect(FILE_STATUS_LABELS[status].trim().length).toBeGreaterThan(0);
     }
     expect(APP_TITLE.trim().length).toBeGreaterThan(0);
+    expect(UI_MESSAGES.fieldErrorsTitle.trim().length).toBeGreaterThan(0);
+    expect(UI_MESSAGES.saveMappings.trim().length).toBeGreaterThan(0);
     for (const [key, value] of Object.entries(UI_MESSAGES)) {
       expect(value.trim().length, `empty UI message for ${key}`).toBeGreaterThan(
         0,
@@ -126,6 +168,28 @@ describe('frontend constants/routes', () => {
     expect(isUiTabId('')).toBe(false);
     expect(isUiTabId('unknown')).toBe(false);
     expect(isUiTabId('timelog ')).toBe(false);
+  });
+
+  it('defines unique hash route paths and helpers for every route', () => {
+    expect(APP_ROUTES.map((route) => route.id)).toEqual([
+      'timelog',
+      'employees',
+      'export',
+    ]);
+    expect(APP_ROUTES.map((route) => route.path)).toEqual([
+      '/timelog',
+      '/employees',
+      '/export',
+    ]);
+    expect(new Set(APP_ROUTES.map((route) => route.path)).size).toBe(
+      APP_ROUTES.length,
+    );
+    for (const route of APP_ROUTES) {
+      expect(route.path.startsWith('/')).toBe(true);
+      expect(getRoutePath(route.id)).toBe(route.path);
+    }
+    expect(DEFAULT_ROUTE_PATH).toBe('/timelog');
+    expect(DEFAULT_ROUTE).toBe('timelog');
   });
 });
 

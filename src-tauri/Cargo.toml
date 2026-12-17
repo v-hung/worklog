@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Timelog aggregation and Excel report desktop application"
 authors = ["WorkLog Team"]
 edition = "2021"
+default-run = "worklog"
 
 [lib]
 name = "worklog_lib"

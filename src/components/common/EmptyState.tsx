@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Card, CardContent } from '@/components/ui/card';
 import { UI_MESSAGES } from '@/constants/ui';
 
 export interface EmptyStateProps {
@@ -13,10 +14,14 @@ export function EmptyState({
   action,
 }: EmptyStateProps) {
   return (
-    <div className="empty-state" role="status">
-      <p className="empty-state-title">{title}</p>
-      {description ? <p className="empty-state-description">{description}</p> : null}
-      {action ? <div className="empty-state-action">{action}</div> : null}
-    </div>
+    <Card className="border-dashed py-10 text-center" role="status">
+      <CardContent className="flex flex-col items-center gap-2">
+        <p className="font-semibold">{title}</p>
+        {description ? (
+          <p className="text-sm text-muted-foreground">{description}</p>
+        ) : null}
+        {action ? <div className="mt-2">{action}</div> : null}
+      </CardContent>
+    </Card>
   );
 }

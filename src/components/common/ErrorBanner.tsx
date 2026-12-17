@@ -1,3 +1,4 @@
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { UI_MESSAGES } from '@/constants/ui';
 import { Button } from './Button';
 
@@ -30,17 +31,28 @@ export function ErrorBanner({
 }: ErrorBannerProps) {
   const detailsText = formatDetails(details);
   return (
-    <div className="error-banner" role="alert">
-      <div className="error-banner-body">
-        <strong className="error-banner-title">{title}</strong>
-        <p className="error-banner-message">{message}</p>
-        {detailsText ? <pre className="error-banner-details">{detailsText}</pre> : null}
+    <Alert variant="destructive" className="grid-cols-[1fr_auto]">
+      <div className="flex flex-col gap-1">
+        <AlertTitle>{title}</AlertTitle>
+        <AlertDescription>
+          <p>{message}</p>
+          {detailsText ? (
+            <pre className="mt-2 max-h-40 w-full overflow-auto rounded-md bg-muted/60 p-2 text-xs whitespace-pre-wrap">
+              {detailsText}
+            </pre>
+          ) : null}
+        </AlertDescription>
       </div>
       {onDismiss ? (
-        <Button variant="ghost" onClick={onDismiss} aria-label={UI_MESSAGES.dismiss}>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onDismiss}
+          aria-label={UI_MESSAGES.dismiss}
+        >
           {UI_MESSAGES.close}
         </Button>
       ) : null}
-    </div>
+    </Alert>
   );
 }

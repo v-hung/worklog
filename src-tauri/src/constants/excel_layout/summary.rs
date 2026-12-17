@@ -52,6 +52,26 @@ pub const SUMMARY_TOTAL_LABEL_CELL: &str = "A{t}";
 /// Contract placeholder for the employee count `N`.
 pub const SUMMARY_EMPLOYEE_ROW_COUNT: &str = "N";
 
+/// Total-row label template with the employee count injected.
+pub const SUMMARY_TOTAL_LABEL_TEMPLATE: &str =
+    "チーム合計／平均 ｜ TỔNG CỘNG / TRUNG BÌNH ({n} NGƯỜI)";
+
+/// Build the dynamic total-row label for `employee_count` employees.
+pub fn summary_total_label(employee_count: u32) -> String {
+    SUMMARY_TOTAL_LABEL_TEMPLATE.replace("{n}", &employee_count.to_string())
+}
+
+/// Columns summed on the Summary total row (`D`..`J`).
+pub const SUMMARY_TOTAL_SUM_COLUMNS: [&str; 7] = [
+    SUMMARY_COL_STD_HOURS,
+    SUMMARY_COL_MAIN,
+    SUMMARY_COL_SUPPORT,
+    SUMMARY_COL_OT,
+    SUMMARY_COL_WAITING,
+    SUMMARY_COL_WORK,
+    SUMMARY_COL_MD,
+];
+
 /// Compute the dynamic total row `t = 9 + N` for `employee_count` employees.
 pub const fn summary_total_row(employee_count: u32) -> u32 {
     SUMMARY_FIRST_EMPLOYEE_ROW + employee_count
