@@ -101,3 +101,88 @@ pub const SUMMARY_HEADER_MD: &str = "実質稼働日数 (MD)";
 pub const SUMMARY_HEADER_RATE: &str = "実質稼働率";
 pub const SUMMARY_HEADER_CAUSE: &str = "待機・遅延・負荷の主な要因";
 pub const SUMMARY_HEADER_STATUS: &str = "判定";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn summary_cells_and_merges_match_contract() {
+        assert_eq!(SUMMARY_PERIOD_VALUE_CELL, "H4");
+        assert_eq!(SUMMARY_TEAM_SIZE_CELL, "L4");
+        assert_eq!(SUMMARY_DAILY_BASE_CELL, "C5");
+        assert_eq!(SUMMARY_STANDARD_DAYS_CELL, "H5");
+        assert_eq!(SUMMARY_WARNING_THRESHOLD_CELL, "M5");
+        assert_eq!(SUMMARY_FIRST_EMPLOYEE_ROW, 9);
+        assert_eq!(SUMMARY_TEMPLATE_EMPLOYEE_ROW, 9);
+        assert_eq!(SUMMARY_TEMPLATE_TOTAL_ROW, 10);
+        assert_eq!(SUMMARY_HEADER_ROW, 8);
+
+        assert_eq!(SUMMARY_TITLE_MERGE, "A1:M1");
+        assert_eq!(SUMMARY_SUBTITLE_MERGE, "A2:M2");
+        assert_eq!(SUMMARY_PERIOD_VALUE_MERGE, "H4:I4");
+        assert_eq!(SUMMARY_TEAM_SIZE_MERGE, "L4:M4");
+        assert_eq!(SUMMARY_SECTION_MERGE, "A7:M7");
+    }
+
+    #[test]
+    fn summary_columns_match_contract() {
+        let expected = [
+            (SUMMARY_COL_NO, "A", 1),
+            (SUMMARY_COL_MEMBER, "B", 2),
+            (SUMMARY_COL_ROLE, "C", 3),
+            (SUMMARY_COL_STD_HOURS, "D", 4),
+            (SUMMARY_COL_MAIN, "E", 5),
+            (SUMMARY_COL_SUPPORT, "F", 6),
+            (SUMMARY_COL_OT, "G", 7),
+            (SUMMARY_COL_WAITING, "H", 8),
+            (SUMMARY_COL_WORK, "I", 9),
+            (SUMMARY_COL_MD, "J", 10),
+            (SUMMARY_COL_RATE, "K", 11),
+            (SUMMARY_COL_CAUSE, "L", 12),
+            (SUMMARY_COL_STATUS, "M", 13),
+        ];
+        let actual = [
+            (SUMMARY_COL_NO, SUMMARY_COL_NO_INDEX),
+            (SUMMARY_COL_MEMBER, SUMMARY_COL_MEMBER_INDEX),
+            (SUMMARY_COL_ROLE, SUMMARY_COL_ROLE_INDEX),
+            (SUMMARY_COL_STD_HOURS, SUMMARY_COL_STD_HOURS_INDEX),
+            (SUMMARY_COL_MAIN, SUMMARY_COL_MAIN_INDEX),
+            (SUMMARY_COL_SUPPORT, SUMMARY_COL_SUPPORT_INDEX),
+            (SUMMARY_COL_OT, SUMMARY_COL_OT_INDEX),
+            (SUMMARY_COL_WAITING, SUMMARY_COL_WAITING_INDEX),
+            (SUMMARY_COL_WORK, SUMMARY_COL_WORK_INDEX),
+            (SUMMARY_COL_MD, SUMMARY_COL_MD_INDEX),
+            (SUMMARY_COL_RATE, SUMMARY_COL_RATE_INDEX),
+            (SUMMARY_COL_CAUSE, SUMMARY_COL_CAUSE_INDEX),
+            (SUMMARY_COL_STATUS, SUMMARY_COL_STATUS_INDEX),
+        ];
+        let expected_pairs = expected.map(|(column, _, index)| (column, index));
+        assert_eq!(actual, expected_pairs);
+
+        for (column, letter, index) in expected {
+            assert_eq!(column, letter);
+            assert_eq!(index, u32::from(letter.as_bytes()[0] - b'A' + 1));
+            assert_eq!(column.chars().count(), 1);
+        }
+    }
+
+    #[test]
+    fn summary_total_row_is_dynamic() {
+        assert_eq!(summary_total_row(0), 9);
+        assert_eq!(summary_total_row(1), 10);
+        assert_eq!(summary_total_row(3), 12);
+        assert_eq!(summary_total_row(10), 19);
+        assert_eq!(SUMMARY_TOTAL_LABEL_CELL, "A{t}");
+        assert_eq!(SUMMARY_TOTAL_LABEL_RANGE, "A{t}:C{t}");
+    }
+
+    #[test]
+    fn summary_headers_match_contract() {
+        assert_eq!(SUMMARY_HEADER_NO, "No.");
+        assert_eq!(SUMMARY_HEADER_MEMBER, "メンバー");
+        assert_eq!(SUMMARY_HEADER_ROLE, "役割");
+        assert_eq!(SUMMARY_HEADER_RATE, "実質稼働率");
+        assert_eq!(SUMMARY_HEADER_STATUS, "判定");
+    }
+}

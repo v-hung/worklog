@@ -1,24 +1,24 @@
 <!--
 Sync Impact Report
 ==================
-Version change: (scaffold chưa điền) → 1.0.0
-Bump rationale: Lần phê chuẩn đầu tiên của hiến pháp dự án; thiết lập các nguyên tắc
-cốt lõi, ràng buộc kỹ thuật và cổng chất lượng. Do chưa có phiên bản chính thức
-trước đó nên phiên bản khởi tạo là 1.0.0 (MINOR so với scaffold rỗng).
+Version change: 1.0.0 → 1.1.0
+Bump rationale: Bổ sung React Router (hash-based) làm công nghệ định tuyến frontend
+bắt buộc cho Tauri WebView và yêu cầu giữ trạng thái phiên CSV khi chuyển trang;
+mở rộng hướng dẫn kỹ thuật có ý nghĩa, không phá vỡ nguyên tắc hiện có (MINOR).
+Phiên bản đầu tiên 1.0.0 (từ scaffold rỗng) được giữ trong lịch sử.
 
 Modified principles:
-  - [PRINCIPLE_1_NAME] → I. Nền tảng Tauri + ReactJS/TypeScript (NON-NEGOTIABLE)
-  - [PRINCIPLE_2_NAME] → II. Kiến trúc Modular & Nguồn Chân lý Duy nhất cho Hằng số
-  - [PRINCIPLE_3_NAME] → III. An toàn File Xuất Excel
-  - [PRINCIPLE_4_NAME] → IV. Kiểm thử Bắt buộc cho Tính toán, Tổng hợp & Xuất Excel
-  - [PRINCIPLE_5_NAME] → (không sử dụng; giản lược còn 4 nguyên tắc cốt lõi)
+  - I. Nền tảng Tauri + ReactJS/TypeScript (NON-NEGOTIABLE): bổ sung định tuyến
+    React Router dạng hash phù hợp Tauri WebView và yêu cầu giữ state phiên CSV
+    khi chuyển màn hình.
+  - II, III, IV: giữ nguyên nội dung.
 
 Added sections:
-  - Ràng buộc Kỹ thuật (Additional Constraints)
-  - Quy trình Phát triển & Cổng Chất lượng (Development Workflow & Quality Gates)
+  - Ràng buộc Kỹ thuật: bổ sung React Router vào stack bắt buộc, ràng buộc định tuyến
+    Tauri WebView và bảo toàn trạng thái danh sách file CSV đã nạp khi chuyển trang.
 
 Removed sections:
-  - Không có (thay thế toàn bộ placeholder của scaffold)
+  - Không có
 
 Deferred TODOs:
   - Không có
@@ -36,7 +36,11 @@ rõ ràng giữa frontend React và backend Tauri: frontend chịu trách nhiệ
 quản lý trạng thái UI và điều phối; backend Tauri (Rust) chịu trách nhiệm đọc/ghi tệp,
 phân tích dữ liệu nặng, tổng hợp và xuất Excel. Giao tiếp giữa frontend và backend
 MUST đi qua các lệnh Tauri có kiểu dữ liệu rõ ràng (typed contracts); frontend MUST NOT
-truy cập trực tiếp hệ thống tệp ngoài cơ chế Tauri.
+truy cập trực tiếp hệ thống tệp ngoài cơ chế Tauri. Điều hướng giữa các màn hình
+frontend MUST dùng React Router ở chế độ hash (`createHashRouter`/`HashRouter`) để
+phù hợp với Tauri WebView không có server fallback cho History API, và trạng thái phiên
+làm việc trên UI (đặc biệt danh sách file CSV đã nạp) MUST được giữ nguyên khi chuyển
+trang thay vì bị mất do unmount trang.
 
 Lý do: Tận dụng khả năng xử lý tệp và hiệu năng của backend Tauri trong khi giữ UI
 React/TypeScript dễ bảo trì, đồng thời tránh phân tán logic nghiệp vụ giữa hai tầng.
@@ -76,15 +80,26 @@ Lý do: Các phép tính và xuất báo cáo là chức năng cốt lõi; kiể
 
 ## Ràng buộc Kỹ thuật
 
-- **Stack bắt buộc**: Tauri (backend Rust) + ReactJS + TypeScript (frontend).
+- **Stack bắt buộc**: Tauri (backend Rust) + ReactJS + TypeScript (frontend) +
+  React Router (`react-router-dom`) cho định tuyến SPA.
+- **Định tuyến Tauri WebView**: dùng React Router dạng hash (`createHashRouter` hoặc
+  `HashRouter`) thay cho History API/BrowserRouter để tránh lỗi khi tải lại hoặc định
+  tuyến sâu trên custom protocol của Tauri. Định nghĩa route tập trung trong
+  `constants/routes.ts`, dùng layout chung (`AppLayout` + `Outlet`/`NavLink`) cho các
+  màn hình Timelog, Nhân sự và Xuất báo cáo.
+- **Bảo toàn trạng thái phiên UI**: danh sách file CSV đã nạp, cảnh báo và dữ liệu tổng
+  hợp trên frontend MUST được giữ khi chuyển trang (ví dụ đặt state dùng chung trong
+  context/provider ở cấp trên router hoặc đồng bộ lại từ backend `get_timelog_session`);
+  không được để state cục bộ của trang bị mất khi trang unmount.
 - **Cấu trúc thư mục tối thiểu**:
   - `models/` hoặc `types/`: định nghĩa kiểu dữ liệu và interface dùng chung.
   - `constants/` hoặc `enums/`: trạng thái, loại công việc, tên sheet, tọa độ
     hàng/cột/ô Excel và mọi hằng số nghiệp vụ khác.
   - `services/` hoặc `parsers/`: đọc và phân tích CSV/Excel, tổng hợp dữ liệu.
   - `excel/` hoặc `exporter/`: logic tạo và ghi tệp Excel.
-  - `ui/components/`: thành phần giao diện tái sử dụng.
-  - `pages/` và `hooks/`: màn hình và logic React theo trang.
+  - `ui/components/`: thành phần giao diện tái sử dụng, bao gồm `components/layout/`.
+  - `pages/`, `hooks/`, `context/` và router (`router.tsx`): màn hình, logic React,
+    trạng thái phiên dùng chung và định tuyến.
 - **Ranh giới frontend/backend**: logic phân tích, tổng hợp và xuất tệp chạy ở backend
   Tauri; frontend gọi qua lệnh Tauri với kiểu dữ liệu chia sẻ rõ ràng.
 - **Không hardcode**: không lặp lại chuỗi trạng thái, tên loại công việc, tên sheet
@@ -117,4 +132,4 @@ Lý do: Các phép tính và xuất báo cáo là chức năng cốt lõi; kiể
 - Mọi thay đổi phải rà soát tính tuân thủ; mọi ngoại lệ đối với nguyên tắc MUST được
   ghi chú rõ lý do và phê duyệt trong đánh giá thay đổi.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-17
+**Version**: 1.1.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-17

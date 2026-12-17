@@ -70,3 +70,68 @@ pub const DASHBOARD_MEMBER_COL_MD: &str = "H";
 pub const DASHBOARD_MEMBER_COL_MD_INDEX: u32 = 8;
 pub const DASHBOARD_MEMBER_COL_RATE: &str = "I";
 pub const DASHBOARD_MEMBER_COL_RATE_INDEX: u32 = 9;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dashboard_rows_and_columns_match_contract() {
+        assert_eq!(DASHBOARD_TEAM_HEADER_ROW, 5);
+        assert_eq!(DASHBOARD_TEAM_SUMMARY_ROW, 6);
+        assert_eq!(DASHBOARD_MEMBER_HEADER_ROW, 9);
+        assert_eq!(DASHBOARD_FIRST_MEMBER_ROW, 10);
+        assert_eq!(DASHBOARD_TEMPLATE_MEMBER_STYLE_ROW, 10);
+
+        let expected = [
+            (DASHBOARD_MEMBER_COL_MEMBER, "A", 1),
+            (DASHBOARD_MEMBER_COL_ROLE, "B", 2),
+            (DASHBOARD_MEMBER_COL_MAIN, "C", 3),
+            (DASHBOARD_MEMBER_COL_SUPPORT, "D", 4),
+            (DASHBOARD_MEMBER_COL_OT, "E", 5),
+            (DASHBOARD_MEMBER_COL_WAITING, "F", 6),
+            (DASHBOARD_MEMBER_COL_WORK, "G", 7),
+            (DASHBOARD_MEMBER_COL_MD, "H", 8),
+            (DASHBOARD_MEMBER_COL_RATE, "I", 9),
+        ];
+        let actual = [
+            (DASHBOARD_MEMBER_COL_MEMBER, DASHBOARD_MEMBER_COL_MEMBER_INDEX),
+            (DASHBOARD_MEMBER_COL_ROLE, DASHBOARD_MEMBER_COL_ROLE_INDEX),
+            (DASHBOARD_MEMBER_COL_MAIN, DASHBOARD_MEMBER_COL_MAIN_INDEX),
+            (DASHBOARD_MEMBER_COL_SUPPORT, DASHBOARD_MEMBER_COL_SUPPORT_INDEX),
+            (DASHBOARD_MEMBER_COL_OT, DASHBOARD_MEMBER_COL_OT_INDEX),
+            (DASHBOARD_MEMBER_COL_WAITING, DASHBOARD_MEMBER_COL_WAITING_INDEX),
+            (DASHBOARD_MEMBER_COL_WORK, DASHBOARD_MEMBER_COL_WORK_INDEX),
+            (DASHBOARD_MEMBER_COL_MD, DASHBOARD_MEMBER_COL_MD_INDEX),
+            (DASHBOARD_MEMBER_COL_RATE, DASHBOARD_MEMBER_COL_RATE_INDEX),
+        ];
+        let expected_pairs = expected.map(|(column, _, index)| (column, index));
+        assert_eq!(actual, expected_pairs);
+
+        for (column, letter, index) in expected {
+            assert_eq!(column, letter);
+            assert_eq!(index, u32::from(letter.as_bytes()[0] - b'A' + 1));
+        }
+    }
+
+    #[test]
+    fn dashboard_dynamic_rows_and_chart_constants_match_contract() {
+        assert_eq!(DASHBOARD_MEMBER_LAST_ROW, "9 + N");
+        assert_eq!(dashboard_member_last_row(0), 9);
+        assert_eq!(dashboard_member_last_row(1), 10);
+        assert_eq!(dashboard_member_last_row(3), 12);
+        assert_eq!(dashboard_member_last_row(10), 19);
+
+        assert_eq!(DASHBOARD_CHART_INITIAL_ANCHOR_CELL, "A12");
+        assert_eq!(DASHBOARD_CHART_SERIES_NAME_CELL, "C9");
+        assert_eq!(DASHBOARD_CHART_SERIES_COL, "C");
+        assert_eq!(DASHBOARD_CHART_SERIES_COL_INDEX, 3);
+        assert_eq!(DASHBOARD_CHART_CATEGORY_COL, "A");
+        assert_eq!(DASHBOARD_CHART_CATEGORY_COL_INDEX, 1);
+        assert_eq!(DASHBOARD_CHART_INITIAL_SERIES_RANGE, "C10:C10");
+        assert_eq!(DASHBOARD_CHART_INITIAL_CATEGORY_RANGE, "A10:A10");
+        assert_eq!(dashboard_chart_anchor_row(10), 12);
+        assert_eq!(dashboard_chart_anchor_row(12), 14);
+        assert_eq!(dashboard_chart_anchor_row(19), 21);
+    }
+}

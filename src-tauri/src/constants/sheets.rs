@@ -25,3 +25,27 @@ pub const REQUIRED_TEMPLATE_SHEETS: [&str; 3] = [
 pub fn timesheet_sheet_name(short_name: &str) -> String {
     format!("{SHEET_TIMESHEET_PREFIX}{short_name}")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sheet_names_match_contract() {
+        assert_eq!(SHEET_SUMMARY, "実績稼働時間");
+        assert_eq!(SHEET_DASHBOARD, "集計_Dashboard");
+        assert_eq!(SHEET_TIMESHEET_PREFIX, "TimeSheet_");
+        assert_eq!(SHEET_TIMESHEET_TEMPLATE, "TimeSheet_");
+        assert_eq!(SHEET_TIMESHEET_TEMPLATE, SHEET_TIMESHEET_PREFIX);
+        assert_eq!(
+            REQUIRED_TEMPLATE_SHEETS,
+            [SHEET_SUMMARY, SHEET_DASHBOARD, SHEET_TIMESHEET_TEMPLATE]
+        );
+    }
+
+    #[test]
+    fn timesheet_sheet_name_uses_prefix_and_short_name() {
+        assert_eq!(timesheet_sheet_name("HungNV"), "TimeSheet_HungNV");
+        assert_eq!(timesheet_sheet_name("AnhQTV"), "TimeSheet_AnhQTV");
+    }
+}

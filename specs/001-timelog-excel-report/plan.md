@@ -2,7 +2,7 @@
 
 **Branch**: `001-timelog-excel-report` | **Date**: 2026-12-17 | **Spec**: [spec.md](./spec.md)
 
-**Note**: Kế hoạch kỹ thuật chi tiết cho ứng dụng desktop **Tauri v2 (Rust backend) + ReactJS/TypeScript (frontend)**. Mọi quyết định kỹ thuật trong tài liệu này tuân thủ [constitution.md](../../.specify/memory/constitution.md) v1.0.0.
+**Note**: Kế hoạch kỹ thuật chi tiết cho ứng dụng desktop **Tauri v2 (Rust backend) + ReactJS/TypeScript (frontend)**. Mọi quyết định kỹ thuật trong tài liệu này tuân thủ [constitution.md](../../.specify/memory/constitution.md) v1.1.0.
 
 ## Summary
 
@@ -15,13 +15,14 @@ Cách tiếp cận kỹ thuật:
 - **Biến đổi template theo hướng bảo toàn**: dùng thư viện đọc/ghi XLSX kết hợp lớp vá gói OOXML (`zip` + `quick-xml`) để giữ nguyên style, merge, conditional formatting và đặc biệt là biểu đồ trên `集計_Dashboard`; mọi thao tác chèn dòng, merge, tô xám và cập nhật công thức đi qua các helper an toàn.
 - **Tính lại công thức trong tiến trình (in-process)**: dựng đồ thị phụ thuộc giữa `TimeSheet_*` → `実績稼働時間` → `集計_Dashboard`, đánh giá công thức theo whitelist hàm của template, ghi giá trị cache vào tệp, bật cờ `fullCalcOnLoad` và từ chối xuất nếu gặp công thức không hỗ trợ.
 - **Không bao giờ ghi đè**: đặt tên hậu tố `(1)`, `(2)`, ... với cơ chế giữ chỗ tệp nguyên tử (`create_new`/hard-link), kiểm thử cả tên nhiều dấu chấm, đã tồn tại `(1)` và xuất đồng thời.
+- **Điều hướng SPA trong Tauri WebView**: dùng `react-router-dom` (React Router v7) với hash router (`createHashRouter`/`HashRouter`) thay cho BrowserRouter/History API vì Tauri phục vụ frontend qua custom protocol, không có server fallback khi tải lại hoặc mở route sâu. Root layout `AppLayout` chứa header, điều hướng `NavLink` và `<Outlet />`; danh sách file CSV đã nạp, cảnh báo và kết quả tổng hợp được giữ trong `TimelogSessionProvider` đặt ở cấp trên router (và backend `SessionStore` vẫn là nguồn chân lý để rehydrate), nên chuyển qua lại giữa màn hình Timelog/Nhân sự/Xuất báo cáo không làm mất phiên làm việc.
 
 ## Technical Context
 
 **Language/Version**: Rust stable (edition 2021, MSRV theo Tauri v2) cho backend; TypeScript 5.x + React 18/19 (Vite) cho frontend.
 
 **Primary Dependencies**:
-- Frontend: `react`, `react-dom`, `@tauri-apps/api`, `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-fs` **không dùng để đọc/ghi trực tiếp tệp nghiệp vụ**, `vite`, `typescript`, `vitest`, `@testing-library/react`.
+- Frontend: `react`, `react-dom`, `react-router-dom` (v7, dùng `createHashRouter`/`HashRouter` cho Tauri WebView), `@tauri-apps/api`, `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-fs` **không dùng để đọc/ghi trực tiếp tệp nghiệp vụ**, `vite`, `typescript`, `vitest`, `@testing-library/react`.
 - Backend (Rust): `tauri` v2, `serde`/`serde_json`, `specta` + `tauri-specta` (sinh binding TypeScript có kiểu), `csv`, `encoding_rs`, `chrono`, `uuid`, `thiserror`, `umya-spreadsheet` (thao tác workbook), `zip` + `quick-xml` (vá OOXML cho chart/drawing và giá trị cache công thức), `formulas` hoặc parser công thức nội bộ cho whitelist hàm template, `tempfile` (test và ghi tệp tạm).
 
 **Storage**:
@@ -45,10 +46,11 @@ Cách tiếp cận kỹ thuật:
 - Frontend không truy cập filesystem trực tiếp ngoài cơ chế Tauri (dialog/drag-drop lấy đường dẫn, backend đọc/ghi).
 - Không hardcode chuỗi trạng thái, tên loại công việc, tên sheet, tọa độ hàng/cột/ô Excel ngoài module `constants/`.
 - Mọi công thức phải được tính lại trước khi lưu; không để lại lỗi công thức hoặc tham chiếu sai.
-- Cấu trúc code modular rõ ràng: models/types, constants/enums, services/parsers, excel/exporter, ui/components, pages/hooks.
+- Cấu trúc code modular rõ ràng: models/types, constants/enums, services/parsers, excel/exporter, ui/components, pages/hooks, context và router.
+- Định tuyến dùng React Router hash-based (`createHashRouter`/`HashRouter`) phù hợp Tauri WebView; route tập trung ở `src/constants/routes.ts`; state phiên CSV đã nạp phải tồn tại xuyên suốt khi chuyển trang (không phụ thuộc state cục bộ của page bị unmount).
 - Xử lý được tiếng Nhật, UTF-8/UTF-8 BOM, dấu phẩy/xuống dòng trong ô CSV có ngoặc kép.
 
-**Scale/Scope**: Báo cáo tháng/kỳ tùy chỉnh (28–31 ngày, có thể 5–6 tuần), hàng chục nhân sự trở lên (vượt số dòng mẫu phải chèn thêm dòng), nhiều tệp CSV trong một phiên; 3 trang UI chính (Timelog, Nhân sự, Xuất báo cáo) và các component dùng chung.
+**Scale/Scope**: Báo cáo tháng/kỳ tùy chỉnh (28–31 ngày, có thể 5–6 tuần), hàng chục nhân sự trở lên (vượt số dòng mẫu phải chèn thêm dòng), nhiều tệp CSV trong một phiên; 3 trang UI chính được định tuyến bằng React Router hash (`/timelog` mặc định, `/employees`, `/export`) trong layout chung và các component dùng chung.
 
 **Quyết định làm rõ quan trọng về lịch/hiển thị ngày lễ**: Template `TimeSheet_` có tối đa 5 ngày/tuần (Thứ 2–Thứ 6). Kế hoạch chốt: lưới ngày của mỗi tuần gồm các ngày **Thứ 2–Thứ 6** trong kỳ (bỏ Thứ 7/Chủ nhật); ngày lễ rơi vào Thứ 2–Thứ 6 vẫn có hàng trong lưới để đáp ứng FR-016 về tô xám `A:M` trừ cột `B`, nhưng được đánh dấu `is_holiday`, để trống giờ/comment, **không tính vào ngày làm việc, không tính giờ nghỉ thiếu và không cộng vào tổng**. Quyết định này được ghi rõ trong [research.md](./research.md) (R6).
 
@@ -58,8 +60,8 @@ Cách tiếp cận kỹ thuật:
 
 | Nguyên tắc / Cổng | Yêu cầu | Cách đáp ứng trong kế hoạch | Trạng thái trước Phase 0 | Trạng thái sau Phase 1 |
 |---|---|---|---|---|
-| I. Tauri + ReactJS/TypeScript (NON-NEGOTIABLE) | Tauri backend Rust + frontend React/TS; xử lý CSV/Excel nặng và file IO ở Rust; giao tiếp qua typed Tauri commands; frontend không đọc/ghi fs trực tiếp | Toàn bộ parser/aggregator/calendar/exporter/recalculator nằm ở `src-tauri/src`; frontend chỉ gọi `invoke` qua `src/services/ipc.ts`; kiểu hợp đồng sinh từ Rust bằng `tauri-specta`, một nguồn duy nhất | PASS | PASS |
-| II. Kiến trúc Modular & Nguồn chân lý Duy nhất | Tách models/types, constants/enums, services/parsers, excel/exporter, ui/components, pages/hooks; không hardcode chuỗi trạng thái/loại việc/tên sheet/tọa độ | Cây thư mục chi tiết ở phần dưới; `src-tauri/src/constants/` là nơi duy nhất chứa tên sheet, nhãn 4 loại tiếng Nhật, tên trạng thái, tọa độ ô/hàng/cột/merge/chart/formula builders; frontend chỉ có UI constants | PASS | PASS |
+| I. Tauri + ReactJS/TypeScript (NON-NEGOTIABLE) | Tauri backend Rust + frontend React/TS; xử lý CSV/Excel nặng và file IO ở Rust; giao tiếp qua typed Tauri commands; frontend không đọc/ghi fs trực tiếp; định tuyến React Router hash và giữ state phiên CSV khi chuyển trang | Toàn bộ parser/aggregator/calendar/exporter/recalculator nằm ở `src-tauri/src`; frontend chỉ gọi `invoke` qua `src/services/ipc.ts`; kiểu hợp đồng sinh từ Rust bằng `tauri-specta`, một nguồn duy nhất; `createHashRouter` + `AppLayout` điều hướng 3 màn hình, `TimelogSessionProvider` giữ state file CSV/cảnh báo/tổng hợp ở cấp trên router và rehydrate từ `get_timelog_session` | PASS | PASS |
+| II. Kiến trúc Modular & Nguồn chân lý Duy nhất | Tách models/types, constants/enums, services/parsers, excel/exporter, ui/components, pages/hooks; không hardcode chuỗi trạng thái/loại việc/tên sheet/tọa độ | Cây thư mục chi tiết ở phần dưới; `src-tauri/src/constants/` là nơi duy nhất chứa tên sheet, nhãn 4 loại tiếng Nhật, tên trạng thái, tọa độ ô/hàng/cột/merge/chart/formula builders; frontend chỉ có UI constants; đường dẫn route tập trung ở `src/constants/routes.ts`, layout ở `src/components/layout/`, state phiên ở `src/context/` | PASS | PASS |
 | III. An toàn File Xuất Excel | Không ghi đè; hậu tố `(1)`, `(2)`... trước phần mở rộng; an toàn cả khi đồng thời/nhiều dấu chấm | `services/output_naming.rs` + `excel/exporter.rs` dùng thuật toán giữ chỗ nguyên tử `create_new`/hard-link trong thư mục đích; kiểm thử riêng cho `(1)` sẵn có, tên nhiều dấu chấm, đa luồng | PASS | PASS |
 | IV. Kiểm thử Bắt buộc | Unit/integration test cho tính toán, tổng hợp, xuất Excel, quy tắc hậu tố; toàn bộ test pass trước khi xong phase | Ma trận kiểm thử chi tiết cho CSV parser, aggregator, calendar/holiday, Excel exporter, recalculator, output naming; fixture template Excel và CSV; cổng chất lượng mỗi phase | PASS | PASS |
 
@@ -88,20 +90,24 @@ specs/001-timelog-excel-report/
 
 ```text
 src/                                   # Frontend ReactJS + TypeScript (Vite)
-├── main.tsx
-├── App.tsx                            # Router/tab: Timelog, Nhân sự, Xuất báo cáo
+├── main.tsx                           # Mount React root, render <App />
+├── App.tsx                            # Bọc TimelogSessionProvider + render RouterProvider (hash router)
+├── router.tsx                         # createHashRouter: AppLayout + 3 route, index redirect, wildcard fallback
 ├── components/
+│   ├── layout/                        # AppLayout (header, NavLink, <Outlet />, error boundary)
 │   ├── common/                        # Button, DataTable, ErrorBanner, EmptyState, ConfirmDialog
 │   ├── files/                         # CsvDropzone, ImportedFileList, FileWarningList
 │   ├── timelog/                       # DailySummaryTable, CategoryHoursCell, CommentCell
 │   ├── employees/                     # EmployeeMappingTable, EmployeeMappingForm
 │   └── report/                        # MonthPeriodPicker, ReportOverrideForm, HolidayEditor, ExportResultPanel
+├── context/
+│   └── TimelogSessionContext.tsx      # Provider giữ state phiên CSV (files/warnings/summaries) xuyên suốt route
 ├── pages/
-│   ├── TimelogPage.tsx                # Nạp/xóa CSV, xem tổng hợp theo nhân sự/ngày, cảnh báo
-│   ├── EmployeesPage.tsx              # CRUD map nhân sự & lưu
-│   └── ExportPage.tsx                 # Chọn kỳ, ghi đè ngày/ngày chuẩn/ngày lễ, xuất Excel
+│   ├── TimelogPage.tsx                # Route /timelog: nạp/xóa CSV, xem tổng hợp theo nhân sự/ngày, cảnh báo
+│   ├── EmployeesPage.tsx              # Route /employees: CRUD map nhân sự & lưu
+│   └── ExportPage.tsx                 # Route /export: chọn kỳ, ghi đè ngày/ngày chuẩn/ngày lễ, xuất Excel
 ├── hooks/
-│   ├── useTimelogFiles.ts             # State phiên nạp file + gọi IPC + cập nhật tổng hợp
+│   ├── useTimelogFiles.ts             # State phiên nạp file + gọi IPC + cập nhật tổng hợp (dùng bởi context provider)
 │   ├── useEmployeeMappings.ts         # CRUD/validation client-side trước khi lưu
 │   ├── useReportConfig.ts             # Cấu hình kỳ báo cáo + preview calendar + export
 │   └── useTauriCommand.ts             # loading/error wrapper cho IPC
@@ -109,7 +115,7 @@ src/                                   # Frontend ReactJS + TypeScript (Vite)
 │   ├── generated/bindings.ts          # Sinh tự động từ Rust (tauri-specta); không sửa tay
 │   └── ui.ts                          # Kiểu view-model thuần UI (không chứa luật nghiệp vụ)
 ├── constants/
-│   ├── routes.ts
+│   ├── routes.ts                      # Nguồn duy nhất cho path/label 3 route (timelog, employees, export)
 │   └── ui.ts                          # Nhãn hiển thị, mã lỗi→thông điệp, cấu hình UI; KHÔNG chứa tọa độ Excel
 ├── services/
 │   ├── ipc.ts                         # Nơi duy nhất gọi invoke(); wrapper có kiểu cho từng command
@@ -123,7 +129,8 @@ tests/                                 # Frontend tests (vitest + @testing-libra
 │   ├── hooks/useEmployeeMappings.test.ts
 │   └── constants/ui.test.ts
 └── integration/
-    └── timelog-flow.test.tsx
+    ├── timelog-flow.test.tsx
+    └── routing-flow.test.tsx          # Điều hướng HashRouter + giữ state file CSV khi chuyển trang
 
 src-tauri/                             # Backend Rust (Tauri v2)
 ├── Cargo.toml
@@ -200,10 +207,11 @@ src-tauri/                             # Backend Rust (Tauri v2)
         └── xlsx_assertions.rs
 ```
 
-**Structure Decision**: Chọn mô hình **desktop app hai tầng trong một repository** (`src/` React/TS + `src-tauri/` Rust), không tách workspace thừa. Backend Rust giữ toàn bộ domain models, constants nghiệp vụ/Excel, parser, aggregator, calendar, exporter, recalculator và persistence; frontend chỉ chứa UI components/pages/hooks, models sinh tự động từ Rust, constants hiển thị UI và adapter IPC duy nhất. Constants tọa độ Excel chỉ tồn tại ở `src-tauri/src/constants/excel_layout/`.
+**Structure Decision**: Chọn mô hình **desktop app hai tầng trong một repository** (`src/` React/TS + `src-tauri/` Rust), không tách workspace thừa. Backend Rust giữ toàn bộ domain models, constants nghiệp vụ/Excel, parser, aggregator, calendar, exporter, recalculator và persistence; frontend chỉ chứa UI components/pages/hooks, models sinh tự động từ Rust, constants hiển thị UI, context giữ phiên UI và adapter IPC duy nhất; điều hướng do `react-router-dom` hash router + `AppLayout` đảm nhiệm. Constants tọa độ Excel chỉ tồn tại ở `src-tauri/src/constants/excel_layout/`.
 
 ## Kiến trúc & luồng dữ liệu
 
+0. **Điều hướng & bảo toàn trạng thái phiên UI**: `main.tsx` render `App`; `App.tsx` bọc `TimelogSessionProvider` (dùng `useTimelogFiles` một lần ở cấp ứng dụng, giữ `files`/`warnings`/`summaries` và các action) quanh `RouterProvider` của `router.tsx`. Router dùng `createHashRouter` (tương thích Tauri WebView, không cần server fallback cho History API) với root route `AppLayout` (header + `NavLink` cho `/timelog`, `/employees`, `/export` + `<Outlet />` + error boundary), index redirect về `/timelog`, wildcard fallback về route mặc định. Vì provider nằm ngoài router và `AppLayout` không unmount khi đổi route con, người dùng nạp CSV ở `/timelog`, mở `/employees` rồi quay lại `/timelog` hay sang `/export` vẫn thấy nguyên danh sách file, cảnh báo và tổng hợp; nếu WebView tải lại, provider có thể rehydrate từ `get_timelog_session` (backend `SessionStore` là nguồn chân lý). `TimelogPage` và `ExportPage` đọc state phiên qua `useTimelogSession()` thay vì tự giữ state cục bộ.
 1. **Nạp CSV**: UI gọi dialog/drag-drop của Tauri để lấy đường dẫn → `ipc.ts` gọi `import_timelog_files(paths)` → `csv_parser` đọc tệp, trả `ParsedFile` (dòng hợp lệ + cảnh báo) → `session_store` thêm vào phiên theo thứ tự nạp → `aggregator` tổng hợp lại toàn bộ → trả `TimelogSessionView { files, warnings, summaries }` để UI hiển thị ngay.
 2. **Xóa CSV**: UI gọi `remove_timelog_file(fileId)` → backend xóa khỏi phiên → tổng hợp lại từ các file còn lại → trả snapshot mới; không cần thao tác thủ công khác.
 3. **Map nhân sự**: UI gọi `list_employee_mappings` / `save_employee_mappings`; backend validate (rỗng/trùng/tên sheet hợp lệ) rồi ghi JSON nguyên tử vào app config dir. Khi export, `employee_resolver` ánh xạ `User` (tên thật) → `EmployeeMapping`; nhân sự chưa map dùng tên viết tắt tạm hợp lệ + vai trò rỗng và sinh cảnh báo trong `ExportResult`.
@@ -356,7 +364,8 @@ Bảng tọa độ đầy đủ theo từng ô/hàng/cột/merge/chart nằm tro
 - `useTimelogFiles`: thêm/xóa file cập nhật danh sách + tổng hợp + cảnh báo từ mock IPC; trạng thái rỗng; lỗi IPC hiển thị thông điệp theo `AppErrorCode`.
 - `useEmployeeMappings`: kiểm tra lỗi rỗng/trùng tên viết tắt trước khi gọi lưu; hiển thị lỗi backend; lưu thành công cập nhật danh sách.
 - `useReportConfig`: mặc định tháng, ghi đè khoảng ngày/ngày chuẩn/danh sách lễ, gọi preview calendar và export; hiển thị kết quả tên tệp `(n)`.
-- `constants/ui.test.ts`: không có chuỗi tọa độ Excel/tên sheet nghiệp vụ xuất hiện ngoài constants backend; mọi mã lỗi có thông điệp.
+- `constants/ui.test.ts`: không có chuỗi tọa độ Excel/tên sheet nghiệp vụ xuất hiện ngoài constants backend; mọi mã lỗi có thông điệp; route/path trong `src/constants/routes.ts` hợp lệ và duy nhất.
+- `routing-flow.test.tsx`: render ứng dụng với hash router; route mặc định `/timelog`; điều hướng qua `NavLink` giữa `/timelog` → `/employees` → `/export`; `active` state đúng; wildcard/index redirect về `/timelog`; sau khi nạp CSV ở `/timelog`, chuyển trang rồi quay lại thì danh sách file/cảnh báo/tổng hợp vẫn còn (provider không bị reset) và `ExportPage` nhận cùng phiên dữ liệu.
 
 **Cổng chất lượng theo phase**: mỗi phase chỉ hoàn tất khi toàn bộ unit + integration test liên quan đã viết, chạy và pass (`cargo test`, `npm test`); không bỏ qua test không có lý do ghi nhận.
 

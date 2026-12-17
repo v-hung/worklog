@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "bindings:gen": "cargo run --manifest-path src-tauri/Cargo.toml --bin export_bindings",
+    "bindings:check": "cargo run --manifest-path src-tauri/Cargo.toml --bin export_bindings -- --check",
     "tauri": "tauri"
   },
   "dependencies": {

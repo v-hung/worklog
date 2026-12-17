@@ -98,3 +98,93 @@ pub const TIMESHEET_HEADER_WORK: &str = "実質稼働 (h)";
 pub const TIMESHEET_HEADER_TOTAL_RECORDED: &str = "合計記録 (h)";
 pub const TIMESHEET_HEADER_COMMENT: &str = "内容 Nội dung task...";
 pub const TIMESHEET_HEADER_NOTE: &str = "メモ・ブロッカー";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn timesheet_rows_and_merges_match_contract() {
+        assert_eq!(TIMESHEET_HEADER_ROW, 5);
+        assert_eq!(TIMESHEET_FIRST_DAY_ROW, 6);
+        assert_eq!(TIMESHEET_TEMPLATE_WEEK_START_ROW, 6);
+        assert_eq!(TIMESHEET_TEMPLATE_WEEK_END_ROW, 10);
+        assert_eq!(TIMESHEET_TEMPLATE_TOTAL_ROW, 11);
+        assert_eq!(TIMESHEET_TEMPLATE_DAY_STYLE_ROW, 6);
+        assert_eq!(TIMESHEET_TEMPLATE_TOTAL_STYLE_ROW, 11);
+        assert_eq!(TIMESHEET_MAX_DAYS_PER_WEEK, 5);
+
+        assert_eq!(TIMESHEET_SECTION_MERGE, "A4:K4");
+        assert_eq!(TIMESHEET_COMMENT_HEADER_MERGE, "J5:L5");
+        assert_eq!(TIMESHEET_MEMBER_MERGE_TEMPLATE, "B6:B10");
+        assert_eq!(TIMESHEET_TOTAL_LABEL, "合計");
+        assert_eq!(TIMESHEET_TOTAL_LABEL_CELL, "A{t}");
+        assert_eq!(TIMESHEET_TOTAL_LABEL_MERGE, "A{t}:C{t}");
+        assert_eq!(TIMESHEET_TOTAL_COMMENT_MERGE, "J{t}:L{t}");
+        assert_eq!(TIMESHEET_DAY_COMMENT_MERGE, "J{r}:L{r}");
+    }
+
+    #[test]
+    fn timesheet_columns_match_contract() {
+        let expected = [
+            (TIMESHEET_COL_NO, "A", 1),
+            (TIMESHEET_COL_MEMBER, "B", 2),
+            (TIMESHEET_COL_PERIOD, "C", 3),
+            (TIMESHEET_COL_MAIN, "D", 4),
+            (TIMESHEET_COL_SUPPORT, "E", 5),
+            (TIMESHEET_COL_OT, "F", 6),
+            (TIMESHEET_COL_WAITING, "G", 7),
+            (TIMESHEET_COL_WORK, "H", 8),
+            (TIMESHEET_COL_TOTAL_RECORDED, "I", 9),
+            (TIMESHEET_COL_COMMENT_START, "J", 10),
+            (TIMESHEET_COL_COMMENT_MID, "K", 11),
+            (TIMESHEET_COL_COMMENT_END, "L", 12),
+            (TIMESHEET_COL_NOTE, "M", 13),
+        ];
+        let actual = [
+            (TIMESHEET_COL_NO, TIMESHEET_COL_NO_INDEX),
+            (TIMESHEET_COL_MEMBER, TIMESHEET_COL_MEMBER_INDEX),
+            (TIMESHEET_COL_PERIOD, TIMESHEET_COL_PERIOD_INDEX),
+            (TIMESHEET_COL_MAIN, TIMESHEET_COL_MAIN_INDEX),
+            (TIMESHEET_COL_SUPPORT, TIMESHEET_COL_SUPPORT_INDEX),
+            (TIMESHEET_COL_OT, TIMESHEET_COL_OT_INDEX),
+            (TIMESHEET_COL_WAITING, TIMESHEET_COL_WAITING_INDEX),
+            (TIMESHEET_COL_WORK, TIMESHEET_COL_WORK_INDEX),
+            (
+                TIMESHEET_COL_TOTAL_RECORDED,
+                TIMESHEET_COL_TOTAL_RECORDED_INDEX,
+            ),
+            (
+                TIMESHEET_COL_COMMENT_START,
+                TIMESHEET_COL_COMMENT_START_INDEX,
+            ),
+            (TIMESHEET_COL_COMMENT_MID, TIMESHEET_COL_COMMENT_MID_INDEX),
+            (TIMESHEET_COL_COMMENT_END, TIMESHEET_COL_COMMENT_END_INDEX),
+            (TIMESHEET_COL_NOTE, TIMESHEET_COL_NOTE_INDEX),
+        ];
+        let expected_pairs = expected.map(|(column, _, index)| (column, index));
+        assert_eq!(actual, expected_pairs);
+
+        for (column, letter, index) in expected {
+            assert_eq!(column, letter);
+            assert_eq!(index, u32::from(letter.as_bytes()[0] - b'A' + 1));
+        }
+    }
+
+    #[test]
+    fn timesheet_holiday_fill_and_total_row_match_contract() {
+        assert_eq!(TIMESHEET_HOLIDAY_FILL_ARGB, "FFD9D9D9");
+        assert_eq!(TIMESHEET_HOLIDAY_EXCLUDED_COL, 2);
+        assert_eq!(TIMESHEET_HOLIDAY_EXCLUDED_COL_LETTER, "B");
+        assert_eq!(
+            TIMESHEET_HOLIDAY_FILL_COLUMNS,
+            [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+        );
+        assert!(!TIMESHEET_HOLIDAY_FILL_COLUMNS.contains(&TIMESHEET_HOLIDAY_EXCLUDED_COL));
+
+        assert_eq!(timesheet_total_row(0), 6);
+        assert_eq!(timesheet_total_row(5), 11);
+        assert_eq!(timesheet_total_row(24), 30);
+        assert_eq!(timesheet_total_row(31), 37);
+    }
+}

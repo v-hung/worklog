@@ -12,3 +12,11 @@ export const APP_ROUTES: readonly AppRoute[] = [
 ];
 
 export const DEFAULT_ROUTE: UiTabId = 'timelog';
+
+export function isUiTabId(value: string): value is UiTabId {
+  return APP_ROUTES.some((route) => route.id === value);
+}
+
+export function getRouteLabel(id: UiTabId): string {
+  return APP_ROUTES.find((route) => route.id === id)?.label ?? '';
+}

@@ -39,3 +39,38 @@ pub fn category_from_label(label: &str) -> Option<IssueCategory> {
 pub fn lookup_category(label: &str) -> Option<IssueCategory> {
     category_from_label(label)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn category_labels_match_contract() {
+        assert_eq!(CATEGORY_MAIN_WORK_LABEL, "主業務");
+        assert_eq!(CATEGORY_SUPPORT_LABEL, "サポート作業");
+        assert_eq!(CATEGORY_WAITING_LABEL, "作業待ち");
+        assert_eq!(CATEGORY_OVERTIME_LABEL, "残業");
+        assert_eq!(
+            CATEGORY_LABELS,
+            [
+                (IssueCategory::MainWork, "主業務"),
+                (IssueCategory::Support, "サポート作業"),
+                (IssueCategory::Waiting, "作業待ち"),
+                (IssueCategory::Overtime, "残業"),
+            ]
+        );
+    }
+
+    #[test]
+    fn label_lookup_matches_all_categories_exactly() {
+        for (category, label) in CATEGORY_LABELS {
+            assert_eq!(label_for(category), label);
+            assert_eq!(category_from_label(label), Some(category));
+            assert_eq!(lookup_category(label), Some(category));
+        }
+
+        assert_eq!(category_from_label("主業務 "), None);
+        assert_eq!(category_from_label("Unknown"), None);
+        assert_eq!(lookup_category(""), None);
+    }
+}

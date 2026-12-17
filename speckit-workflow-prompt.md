@@ -144,3 +144,24 @@ Dừng lại sau khi hoàn tất T006 và báo cáo tóm tắt những file đã
 ```
 
 /speckit.implement thực hiện các task từ T007 đến T018 (Phase 1) trong `tasks.md`.
+/speckit.implement thực hiện các task từ T019 đến T026 (Phase 1) trong `tasks.md`.
+/speckit.implement thực hiện các task từ T027 đến T029 (Phase 1) trong `tasks.md`.
+
+
+/speckit.specify trong spec hiện tại "001-timelog-excel-report" về phần fontend tôi muốn sử dụng react router cho điều hướng
+
+```text
+Tôi đã hoàn thành Phase 1 và muốn bổ sung React Router vào frontend React (Tauri + ReactJS) để điều hướng giữa màn hình Tổng hợp Timelog & Xuất Excel và màn hình Quản lý Map Nhân Sự.
+
+Hãy thực hiện đúng các bước sau:
+1. Đọc `.specify/memory/constitution.md`, `plan.md` và `tasks.md` hiện tại.
+2. Cập nhật `constitution.md` (nếu có liệt kê tech stack) và `plan.md` để bổ sung React Router (lưu ý dùng router phù hợp với Tauri webview và giữ state danh sách file CSV đã nạp khi chuyển trang).
+3. Cập nhật `tasks.md`: giữ nguyên các task Phase 1 đã đánh dấu `[x]`, chỉ thêm/điều chỉnh các task liên quan đến cài đặt React Router, tạo layout và định tuyến trang vào đúng Phase UI phù hợp.
+```
+
+```text
+Tôi  muốn bổ sung Tailwind CSS (và shadcn/ui) làm hệ thống styling cho giao diện React của dự án (Tauri + ReactJS).Hãy:
+1. Đọc `.specify/memory/constitution.md`, `plan.md` và `tasks.md` hiện tại.
+2. Cập nhật `constitution.md` và `plan.md` để ghi nhận Tailwind CSS (kèm cấu hình path alias `@/*` nếu dùng shadcn/ui và quy tắc tách `src/components/ui/`). Không đụng vào phần kiến trúc React Router đã chốt.
+3. Báo ngắn gọn những dòng/mục nào đã cập nhật (chưa sửa code).
+```
