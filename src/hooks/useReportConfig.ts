@@ -234,45 +234,45 @@ export function useReportConfig(): UseReportConfigResult {
 
   const exportReport = useCallback(
     async (outputDir?: string) => {
-    if (!defaults || !currentConfig) {
-      setError(UI_MESSAGES.reportNoConfig);
-      return undefined;
-    }
-    const targetDir = outputDir ?? currentConfig.outputDir;
-    const validationErrors = validateReportConfig(
-      { ...currentConfig, outputDir: targetDir },
-      true,
-    );
-    if (validationErrors.length > 0) {
-      setError(APP_ERROR_MESSAGES.INVALID_REPORT_CONFIG);
-      setErrorCode('INVALID_REPORT_CONFIG');
-      return undefined;
-    }
-    setExporting(true);
-    setError(null);
-    setErrorCode(null);
-    try {
-      // Holidays are read from Settings right before export.
-      const latestHolidays = await listHolidays();
-      const exportConfig = {
-        ...buildReportConfig(
-          defaults,
-          dateRange,
-          latestHolidays.holidays.map((holiday) => holiday.date),
-        ),
-        outputDir: targetDir,
-      };
-      const exported = await exportExcelReport(exportConfig);
-      setConfig(exportConfig);
-      setResult(exported);
-      return exported;
-    } catch (caught) {
-      // Keep the current config/calendar/result state intact on failure.
-      applyError(caught);
-      return undefined;
-    } finally {
-      setExporting(false);
-    }
+      if (!defaults || !currentConfig) {
+        setError(UI_MESSAGES.reportNoConfig);
+        return undefined;
+      }
+      const targetDir = outputDir ?? currentConfig.outputDir;
+      const validationErrors = validateReportConfig(
+        { ...currentConfig, outputDir: targetDir },
+        true,
+      );
+      if (validationErrors.length > 0) {
+        setError(APP_ERROR_MESSAGES.INVALID_REPORT_CONFIG);
+        setErrorCode('INVALID_REPORT_CONFIG');
+        return undefined;
+      }
+      setExporting(true);
+      setError(null);
+      setErrorCode(null);
+      try {
+        // Holidays are read from Settings right before export.
+        const latestHolidays = await listHolidays();
+        const exportConfig = {
+          ...buildReportConfig(
+            defaults,
+            dateRange,
+            latestHolidays.holidays.map((holiday) => holiday.date),
+          ),
+          outputDir: targetDir,
+        };
+        const exported = await exportExcelReport(exportConfig);
+        setConfig(exportConfig);
+        setResult(exported);
+        return exported;
+      } catch (caught) {
+        // Keep the current config/calendar/result state intact on failure.
+        applyError(caught);
+        return undefined;
+      } finally {
+        setExporting(false);
+      }
     },
     [applyError, currentConfig, dateRange, defaults],
   );

@@ -65,3 +65,12 @@ Hành vi:
 - Truyền `onRequestClearAll={() => setConfirmClear(true)}` cho `ImportedFileList`.
 - Truyền `dateRange` cho `DailySummaryTable`.
 - Hộp xác nhận xóa tất cả (`ConfirmDialog`) giữ nguyên.
+- Không render `ExportResultPanel`. Sau khi xuất thành công, hiện `ExportSuccessBanner` ngay **dưới tiêu đề trang, phía trên thanh công cụ** (`outputPath` là đường dẫn đầy đủ, nút đóng xóa thông báo). Lỗi xuất hiện trong `ErrorBanner` ở cùng vị trí.
+- Khung trạng thái rỗng "Tổng hợp giờ làm" (`EmptyState`) dùng `className="bg-card"` (nền trắng đặc, đồng bộ các thẻ khác), không dùng `bg-card/70`.
+
+## ExportSuccessBanner
+
+| Prop | Kiểu | Ghi chú |
+|------|------|---------|
+| `outputPath` | `string` | Đường dẫn đầy đủ của tệp đã lưu, hiển thị nguyên văn (`data-testid="export-success-path"`) |
+| `onDismiss` | `() => void` (tùy chọn) | Có nút "Đóng" khi truyền vào |

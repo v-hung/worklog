@@ -637,6 +637,7 @@ describe('Timelog flow integration', () => {
     expect(getDateInputs().end).toHaveFocus();
     await user.tab();
     expect(getExportButton()).toHaveFocus();
+    mocks.openDialog.mockResolvedValueOnce('C:/output');
     await user.keyboard('{Enter}');
     await waitFor(() => {
       expect(mocks.ipc.exportExcelReport).toHaveBeenCalledTimes(1);

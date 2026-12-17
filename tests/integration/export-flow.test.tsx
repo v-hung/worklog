@@ -192,7 +192,7 @@ describe('export flow integration on /timelog', () => {
     mocks.ipc.exportExcelReport.mockResolvedValue(exportResult);
   });
 
-  it('uses the selected period and latest holidays from Settings, and renders ExportResultPanel with warnings', async () => {
+  it('uses the selected period and latest holidays from Settings, and shows the success notification at the top', async () => {
     render(<App />);
 
     await screen.findByRole('heading', { name: UI_MESSAGES.timelogPageTitle });
@@ -208,6 +208,7 @@ describe('export flow integration on /timelog', () => {
       holidays: [{ date: '2026-12-16', name: 'Thành lập mới' }],
     });
 
+    mocks.openDialog.mockResolvedValueOnce('C:/output');
     await userEvent.click(getExportButton());
 
     await waitFor(() => {
@@ -228,28 +229,12 @@ describe('export flow integration on /timelog', () => {
     expect(exportConfig).not.toHaveProperty('exportDate');
     expect(mocks.ipc.listHolidays).toHaveBeenCalled();
 
-    expect(await screen.findByText(exportResult.fileName)).toBeInTheDocument();
-    expect(screen.getByText(exportResult.outputPath)).toBeInTheDocument();
-    for (const sheetName of exportResult.sheetNames) {
-      expect(screen.getByText(sheetName)).toBeInTheDocument();
-    }
-    expect(screen.getByText('UNMAPPED_EMPLOYEE')).toBeInTheDocument();
-    expect(screen.getByText('SHORT_NAME_COLLISION')).toBeInTheDocument();
-    const warningAlert = screen
-      .getByText('UNMAPPED_EMPLOYEE')
-      .closest('[role="alert"]');
-    expect(warningAlert).not.toBeNull();
-    expect(warningAlert?.querySelector('svg')).not.toBeNull();
     expect(
-      screen.getByText(
-        'Nhân sự chưa có trong danh sách ánh xạ; đã dùng tên tạm.',
-      ),
+      await screen.findByText(UI_MESSAGES.exportSuccessTitle),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        'Tên viết tắt bị trùng; đã dùng tên tạm kèm hậu tố.',
-      ),
-    ).toBeInTheDocument();
+      screen.getByTestId('export-success-path'),
+    ).toHaveTextContent(exportResult.outputPath);
 
     expect(
       screen.queryByRole('heading', { name: UI_MESSAGES.exportPageTitle }),
@@ -280,6 +265,7 @@ describe('export flow integration on /timelog', () => {
       expect(activeTab).toHaveAttribute('aria-selected', 'true');
       await setDateRange('2026-12-14', '2026-12-18');
 
+      mocks.openDialog.mockResolvedValueOnce('C:/output');
       await userEvent.click(getExportButton());
 
       expect(
@@ -298,7 +284,7 @@ describe('export flow integration on /timelog', () => {
       );
       expect(screen.getByText('Phát triển API')).toBeInTheDocument();
       expect(
-        screen.queryByText(UI_MESSAGES.exportResultTitle),
+        screen.queryByText(UI_MESSAGES.exportSuccessTitle),
       ).not.toBeInTheDocument();
       const exportConfig = mocks.ipc.exportExcelReport.mock.calls[0][0];
       expect(exportConfig).not.toHaveProperty('standardDays');

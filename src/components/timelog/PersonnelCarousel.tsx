@@ -137,7 +137,12 @@ export function PersonnelCarousel({
           {TIMELOG_MESSAGES.personnelCount(users.length)}
         </span>
       </div>
-      <div className="flex items-center gap-2">
+      <div
+        className="flex items-center gap-2"
+        role="region"
+        aria-roledescription="carousel"
+        aria-label={TIMELOG_MESSAGES.personnelCarouselLabel}
+      >
         <Button
           type="button"
           variant="outline"

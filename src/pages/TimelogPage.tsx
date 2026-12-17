@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
+import { open } from '@tauri-apps/plugin-dialog';
 import { Loader2 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { EmptyState } from '@/components/common/EmptyState';
 import { ErrorBanner } from '@/components/common/ErrorBanner';
 import { FileWarningList } from '@/components/files/FileWarningList';
 import { ImportedFileList } from '@/components/files/ImportedFileList';
-import { ExportResultPanel } from '@/components/report/ExportResultPanel';
+import { ExportSuccessBanner } from '@/components/report/ExportSuccessBanner';
 import { DailySummaryTable } from '@/components/timelog/DailySummaryTable';
 import { PersonnelCarousel } from '@/components/timelog/PersonnelCarousel';
 import { TimelogToolbar } from '@/components/timelog/TimelogToolbar';
@@ -13,7 +14,7 @@ import { TIMELOG_MESSAGES } from '@/constants/timelog';
 import { UI_MESSAGES } from '@/constants/ui';
 import { useTimelogSession } from '@/context/TimelogSessionContext';
 import { useReportConfig } from '@/hooks/useReportConfig';
-import type { FileEntry } from '@/models/generated/bindings';
+import type { ExportResult, FileEntry } from '@/models/generated/bindings';
 
 export default function TimelogPage() {
   const {
@@ -34,7 +35,7 @@ export default function TimelogPage() {
   } = useTimelogSession();
 
   const {
-    result,
+    defaults,
     exporting,
     error: reportError,
     clearError: clearReportError,
@@ -48,6 +49,28 @@ export default function TimelogPage() {
 
   const [pendingRemoval, setPendingRemoval] = useState<FileEntry | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [exportNotice, setExportNotice] = useState<ExportResult | null>(null);
+
+  const handleExport = async () => {
+    let selected: string | string[] | null;
+    try {
+      selected = await open({
+        title: UI_MESSAGES.exportFolderDialogTitle,
+        directory: true,
+        multiple: false,
+        defaultPath: defaults?.defaultOutputDir || undefined,
+      });
+    } catch {
+      return;
+    }
+    if (typeof selected !== 'string' || !selected) {
+      return;
+    }
+    const exported = await exportReport(selected);
+    if (exported) {
+      setExportNotice(exported);
+    }
+  };
 
   const handleConfirmRemove = () => {
     const target = pendingRemoval;
@@ -75,6 +98,13 @@ export default function TimelogPage() {
         </p>
       </header>
 
+      {exportNotice ? (
+        <ExportSuccessBanner
+          outputPath={exportNotice.outputPath}
+          onDismiss={() => setExportNotice(null)}
+        />
+      ) : null}
+
       <TimelogToolbar
         files={files}
         hasPersonnel={hasPersonnel}
@@ -83,7 +113,7 @@ export default function TimelogPage() {
         exporting={exporting}
         onImportPaths={importPaths}
         onDateRangeChange={setDateRange}
-        onExport={exportReport}
+        onExport={handleExport}
       />
 
       {error ? <ErrorBanner message={error} onDismiss={clearError} /> : null}
@@ -105,6 +135,7 @@ export default function TimelogPage() {
         <EmptyState
           title={UI_MESSAGES.timelogPageTitle}
           description={UI_MESSAGES.timelogEmptyDescription}
+          className="bg-card"
         />
       ) : (
         <>
@@ -129,8 +160,6 @@ export default function TimelogPage() {
           />
         </>
       )}
-
-      {result ? <ExportResultPanel result={result} /> : null}
 
       <ConfirmDialog
         open={pendingRemoval !== null}

@@ -2,12 +2,14 @@ import type { ReactNode } from 'react';
 import { Inbox } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { UI_MESSAGES } from '@/constants/ui';
+import { cn } from '@/lib/utils';
 
 export interface EmptyStateProps {
   title?: string;
   description?: string;
   action?: ReactNode;
   icon?: ReactNode;
+  className?: string;
 }
 
 export function EmptyState({
@@ -15,9 +17,13 @@ export function EmptyState({
   description = UI_MESSAGES.noDataDescription,
   action,
   icon,
+  className,
 }: EmptyStateProps) {
   return (
-    <Card className="border-dashed bg-card/70 py-8 text-center" role="status">
+    <Card
+      className={cn('border-dashed bg-card/70 py-8 text-center', className)}
+      role="status"
+    >
       <CardContent className="flex flex-col items-center gap-2.5">
         <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
           {icon ?? <Inbox className="size-5" aria-hidden="true" />}

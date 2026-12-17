@@ -27,6 +27,11 @@ Các yêu cầu khác của 002 (FR-003, FR-005 đến FR-007, FR-009 đến FR-
 
 - Q: Khi một nhân sự không có giờ làm nào trong kỳ báo cáo, các ngày làm việc của họ nên được tính như thế nào? → A: Bỏ qua các ngày không có dòng timelog (không tính giờ nghỉ). Nhân sự vẫn có cột giờ làm chuẩn đầy đủ, giờ nghỉ = 0.
 
+### Session 2026-12-18 (UI cập nhật)
+
+- Q: Kết quả sau khi xuất báo cáo hiển thị ở đâu? → A: Không còn khối "Kết quả xuất báo cáo" (`ExportResultPanel` đã bỏ). Chỉ hiện một thông báo thành công ở **đầu** trang Timelog, kèm đường dẫn tệp đã lưu và nút đóng; thông báo lỗi giữ nguyên. Các cảnh báo `UNMAPPED_EMPLOYEE`/`SHORT_NAME_COLLISION` không còn hiển thị trên giao diện sau khi xuất.
+- Q: Nền khung "Tổng hợp giờ làm" khi chưa nạp CSV là màu gì? → A: Nền trắng (`bg-card`, đồng bộ các thẻ khác), không mờ.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Xuất báo cáo đủ mọi nhân sự cho bất kỳ khoảng ngày nào (Priority: P1)
