@@ -110,18 +110,6 @@ pub fn export_typescript_bindings(path: impl AsRef<Path>) -> Result<(), String> 
         .map_err(|err| err.to_string())
 }
 
-/// Bundled seed directory, with the source tree as a dev fallback.
-fn resolve_seed_dir(app: &tauri::AppHandle) -> PathBuf {
-    use tauri::Manager;
-    if let Ok(resource_dir) = app.path().resource_dir() {
-        let candidate = resource_dir.join(services::config_seed::SEED_RESOURCE_DIR);
-        if candidate.is_dir() {
-            return candidate;
-        }
-    }
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(services::config_seed::SEED_RESOURCE_DIR)
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = specta_builder();
@@ -138,8 +126,7 @@ pub fn run() {
         .setup(move |app| {
             builder.mount_events(app)?;
             let config_dir = commands::app_config_dir(app.handle())?;
-            let seed_dir = resolve_seed_dir(app.handle());
-            services::config_seed::seed_missing_configs(&config_dir, &seed_dir)
+            services::config_seed::seed_missing_configs(&config_dir)
                 .map_err(|err| err.message)?;
             Ok(())
         })

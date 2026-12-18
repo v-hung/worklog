@@ -12,13 +12,18 @@ use crate::models::employee::EmployeeMapping;
 use crate::models::holiday::HolidayConfig;
 use crate::models::report::{AppDefaults, MonthlyReportConfig, ReportCalendar};
 use crate::services::calendar::build_calendar;
+use crate::services::embedded_resources;
 use crate::services::employee_store::{load_mappings, EMPLOYEE_MAPPINGS_FILE_NAME};
 use crate::services::holiday_store::{
     load_holiday_config as load_holiday_config_file,
     save_holiday_config as save_holiday_config_file, HOLIDAY_CONFIG_FILE_NAME,
 };
 
-/// Resolve the default template path (bundled resource, with dev fallback).
+/// Resolve the default template path.
+///
+/// Priority: resource file next to the executable (installer layout / custom
+/// override) → embedded copy extracted into the app config dir. The source
+/// tree fallback was dropped so a standalone exe works on any machine.
 pub fn resolve_default_template_path(app: &AppHandle) -> PathBuf {
     if let Ok(resource_dir) = app.path().resource_dir() {
         let candidate = resource_dir.join(DEFAULT_TEMPLATE_RESOURCE);
@@ -32,7 +37,10 @@ pub fn resolve_default_template_path(app: &AppHandle) -> PathBuf {
             }
         }
     }
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(DEFAULT_TEMPLATE_RESOURCE)
+    match app.path().app_config_dir() {
+        Ok(config_dir) => embedded_resources::materialize_template(&config_dir),
+        Err(_) => embedded_resources::materialize_template(&std::env::temp_dir().join("worklog")),
+    }
 }
 
 /// Suggested output directory (Downloads, then Documents, then current dir).
