@@ -46,3 +46,4 @@ Tôi cần sửa 1 chút, ở sheet 実績稼働時間 các dòng 9, khi copy c�
 tôi vừa sửa lại mã màu thôi, cứ trong file template đã có sẵn màu rồi (màu theo giá trị,  conditional formatting).ở sheet 実績稼働時間 các dòng 9, khi copy các dòng mới không copy style kèm theo, 2 dòng cần copy tyle là K9 và M9 (có conditional formatting).  ở sheet 集計_Dashboard là từ dòng I10 (có màu conditional formatting). ở các sheet TimeSheet_ cột No, từ A6 chưa đánh lại STT tăng dần
 
 
+CÒn 1 lỗi nữa là trong sheet 集計_Dashboard từ cột I10 trở xuống, trong template của tôi có 3 conditional formatting, nhưng sau khi xuất ra file excel thì tất cả các dòng từ I10 đều chỉ còn 1 conditional formatting

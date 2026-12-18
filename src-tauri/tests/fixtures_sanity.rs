@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use worklog_lib::constants::export::TEMPLATE_FILE_NAME;
 use worklog_lib::constants::sheets::{SHEET_SUMMARY, SHEET_TIMESHEET_TEMPLATE};
 
-const TEMPLATE_STANDARD_FNV1A64: u64 = 0xbae4_f0c8_1f5b_a495;
-const RESOURCE_TEMPLATE_FNV1A64: u64 = 0xbae4_f0c8_1f5b_a495;
+const TEMPLATE_STANDARD_FNV1A64: u64 = 0xfd38_34ce_80f1_77cc;
+const RESOURCE_TEMPLATE_FNV1A64: u64 = 0xfd38_34ce_80f1_77cc;
 
 fn manifest_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

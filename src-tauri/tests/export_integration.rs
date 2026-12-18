@@ -195,6 +195,18 @@ fn export_generates_sheets_formulas_holiday_fill_and_chart() {
     assert!(workbook_xml.contains("fullCalcOnLoad=\"1\""));
     let summary_xml = sheet_xml(&output_path, SHEET_SUMMARY);
     assert!(summary_xml.contains("conditionalFormatting"));
+    let dashboard_xml = sheet_xml(&output_path, SHEET_DASHBOARD);
+    assert_eq!(
+        dashboard_xml.matches("<cfRule").count(),
+        6,
+        "I10 and I11 must each carry green, red and yellow rules"
+    );
+    assert!(dashboard_xml.contains("AND(I10&gt;=実績稼働時間!$M$5,I10&lt;=0.85)"));
+    assert!(dashboard_xml.contains("AND(I11&gt;=実績稼働時間!$M$5,I11&lt;=0.85)"));
+    assert_eq!(
+        dashboard_xml.matches("<formula>実績稼働時間!$M$5</formula>").count(),
+        2
+    );
     // Cached values: D9 = 4*8-6 = 26, D10 = 4*8-3.75 = 28.25, total 54.25.
     assert!(summary_xml.contains("<v>28.25</v>"));
     assert!(summary_xml.contains("<v>26</v>"));
