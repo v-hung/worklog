@@ -47,3 +47,5 @@ tôi vừa sửa lại mã màu thôi, cứ trong file template đã có sẵn m
 
 
 CÒn 1 lỗi nữa là trong sheet 集計_Dashboard từ cột I10 trở xuống, trong template của tôi có 3 conditional formatting, nhưng sau khi xuất ra file excel thì tất cả các dòng từ I10 đều chỉ còn 1 conditional formatting
+
+xem cho tôi khi xuất data ra các file TimeSheet_[nhanvien]. trong các ngày nghỉ lễ bôi xám, nó đúng rồi nhưng phần nội dung Cột j-l(merge) điền nội dung vào, lấy từ name trong holiday

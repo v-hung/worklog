@@ -132,6 +132,24 @@ pub fn export_report(
     mappings: &[EmployeeMapping],
     template_path: &Path,
 ) -> Result<ExportResult, AppError> {
+    export_report_with_holiday_names(
+        config,
+        summaries,
+        mappings,
+        template_path,
+        &HashMap::new(),
+    )
+}
+
+/// Export the Excel report, writing `holiday_names` into the merged comment
+/// cell (`J:L`) of holiday rows on every `TimeSheet_<short_name>` sheet.
+pub fn export_report_with_holiday_names(
+    config: &MonthlyReportConfig,
+    summaries: &[DailyUserSummary],
+    mappings: &[EmployeeMapping],
+    template_path: &Path,
+    holiday_names: &HashMap<NaiveDate, String>,
+) -> Result<ExportResult, AppError> {
     validate_report_config(config)?;
 
     let template_bytes = fs::read(template_path).map_err(|err| {
@@ -158,7 +176,7 @@ pub fn export_report(
         build_employee_summaries(config, &calendar, summaries, mappings)?;
 
     for employee in &employees {
-        write_timesheet(&mut workbook, employee, &calendar)?;
+        write_timesheet(&mut workbook, employee, &calendar, holiday_names)?;
     }
     write_summary(&mut workbook, config, &employees, &calendar)?;
     write_dashboard(&mut workbook, employees.len() as u32)?;

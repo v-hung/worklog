@@ -1,5 +1,8 @@
 //! Build one `TimeSheet_<short_name>` sheet from the template sheet.
 
+use std::collections::HashMap;
+
+use chrono::NaiveDate;
 use umya_spreadsheet::{Style, Workbook, Worksheet};
 
 use crate::constants::excel_layout::formulas::{
@@ -59,10 +62,14 @@ fn column_index(letter: &str) -> u32 {
 }
 
 /// Add the employee's timesheet sheet to the workbook.
+///
+/// Holiday rows are filled grey and their merged comment cell (`J:L`) receives
+/// the holiday name from `holiday_names` (looked up by date), when available.
 pub fn write_timesheet(
     workbook: &mut Workbook,
     summary: &EmployeePeriodSummary,
     calendar: &ReportCalendar,
+    holiday_names: &HashMap<NaiveDate, String>,
 ) -> Result<(), AppError> {
     let expected_days: usize = calendar.weeks.iter().map(|week| week.days.len()).sum();
     if expected_days != summary.days.len() {
@@ -143,6 +150,17 @@ pub fn write_timesheet(
                         row,
                         TIMESHEET_HOLIDAY_FILL_ARGB,
                     );
+                }
+                if let Some(name) = holiday_names.get(&day_data.date) {
+                    let name = name.trim();
+                    if !name.is_empty() {
+                        set_text(
+                            &mut sheet,
+                            TIMESHEET_COL_COMMENT_START_INDEX,
+                            row,
+                            name,
+                        );
+                    }
                 }
             } else {
                 set_number(

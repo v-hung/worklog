@@ -41,7 +41,7 @@ Các bước và kết quả ghi nhận:
 
 - Trang **Xuất báo cáo** lấy ngày xuất mặc định là ngày hiện tại của máy; tên tệp theo `export_date`, không theo ngày của dữ liệu CSV. Khi muốn kiểm tra hậu tố `(n)` chỉ cần xuất nhiều lần trong cùng ngày.
 - Kỳ báo cáo mặc định theo tháng hiện tại; cần chọn tháng/năm hoặc ghi đè `Khoảng ngày` khớp dữ liệu CSV trước khi xuất.
-- Chỉ các ngày Thứ 2–Thứ 6 trong kỳ có hàng trên `TimeSheet_`; ngày lễ rơi vào Thứ 2–Thứ 6 vẫn có hàng nhưng bị tô xám, để trống giờ/comment và không cộng vào tổng/giờ nghỉ thiếu.
+- Chỉ các ngày Thứ 2–Thứ 6 trong kỳ có hàng trên `TimeSheet_`; ngày lễ rơi vào Thứ 2–Thứ 6 vẫn có hàng, bị tô xám, ô comment `J:L` (merge) hiển thị tên ngày lễ lấy từ cấu hình Holiday (`name`), để trống giờ và không cộng vào tổng/giờ nghỉ thiếu.
 - Nhân sự chưa có trong map vẫn được xuất với tên viết tắt tạm hợp lệ và vai trò rỗng; kiểm tra cảnh báo `UNMAPPED_EMPLOYEE` trong panel kết quả.
 - Trên Windows, nếu tệp Excel kết quả đang mở trong Excel, thư mục đích có thể báo `OUTPUT_WRITE_FAILED`/`OUTPUT_DIR_NOT_WRITABLE`; đóng tệp và thử lại. Không có tệp cũ nào bị ghi đè.
 - Khi chạy test trên PowerShell bị chặn script, dùng `npm.cmd test` / `npx.cmd tsc --noEmit`.

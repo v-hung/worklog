@@ -10,7 +10,7 @@ use worklog_lib::constants::excel_layout::timesheet::*;
 use worklog_lib::constants::export::output_file_name;
 use worklog_lib::constants::sheets::*;
 use worklog_lib::error::{AppErrorCode, WarningCode};
-use worklog_lib::excel::exporter::export_report;
+use worklog_lib::excel::exporter::{export_report, export_report_with_holiday_names};
 use worklog_lib::excel::recalculator::{recalculate_workbook, EvaluatedValue};
 use worklog_lib::excel::workbook_utils::{insert_rows_safe, remove_rows_safe};
 use worklog_lib::models::employee::EmployeeMapping;
@@ -225,6 +225,39 @@ fn export_generates_sheets_formulas_holiday_fill_and_chart() {
     // generated report opens in a fresh reader and contains the status text.
     let summary_sheet = workbook.sheet_by_name(SHEET_SUMMARY).unwrap();
     assert!(summary_sheet.cell("M10").is_some());
+}
+
+#[test]
+fn export_writes_holiday_names_into_merged_comment_cell() {
+    let output_dir = tempfile::tempdir().unwrap();
+    let template = fixture_path("template_standard.xlsx");
+    let config = base_config(output_dir.path().to_path_buf(), vec![date(2026, 12, 16)]);
+    let summaries = fixture_summaries();
+    let mut holiday_names = std::collections::HashMap::new();
+    holiday_names.insert(date(2026, 12, 16), "文化の日".to_string());
+
+    let result = export_report_with_holiday_names(
+        &config,
+        &summaries,
+        &mappings(),
+        &template,
+        &holiday_names,
+    )
+    .expect("export succeeds");
+
+    let workbook = open_workbook(&PathBuf::from(&result.output_path));
+    let ts = "TimeSheet_HungNV";
+    // Row 8 is the 12/16 holiday: grey fill plus the holiday name in J:L.
+    assert_eq!(value(&workbook, ts, "J8"), "文化の日");
+    let sheet = workbook.sheet_by_name(ts).unwrap();
+    assert_eq!(
+        fill_argb(sheet, "J8").as_deref(),
+        Some(TIMESHEET_HOLIDAY_FILL_ARGB)
+    );
+    assert!(merged_ranges(sheet).contains(&"J8:L8".to_string()));
+    // Workday comment cells keep their timelog comments.
+    assert_eq!(value(&workbook, ts, "J6"), "");
+    assert_ne!(value(&workbook, ts, "J10"), "文化の日");
 }
 
 #[test]

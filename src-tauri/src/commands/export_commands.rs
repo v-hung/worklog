@@ -1,18 +1,39 @@
 //! Tauri commands for Excel report export and opening the exported file.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use chrono::NaiveDate;
 use tauri::{AppHandle, State};
 
+use crate::commands::app_config_dir;
 use crate::commands::config_commands::{
     load_mappings_for_app, resolve_default_template_path,
 };
 use crate::error::{AppError, AppErrorCode};
-use crate::excel::exporter::export_report;
+use crate::excel::exporter::export_report_with_holiday_names;
 use crate::models::export::ExportResult;
 use crate::models::report::MonthlyReportConfig;
+use crate::services::holiday_store::{load_holiday_config, HOLIDAY_CONFIG_FILE_NAME};
 use crate::AppState;
+
+/// Load holiday names keyed by date so exported timesheets can label holiday
+/// rows. A missing store yields an empty map.
+fn load_holiday_names(app: &AppHandle) -> Result<HashMap<NaiveDate, String>, AppError> {
+    let path = app_config_dir(app)?.join(HOLIDAY_CONFIG_FILE_NAME);
+    let config = load_holiday_config(&path).map_err(|err| {
+        AppError::new(
+            AppErrorCode::ConfigIoError,
+            format!("Không thể đọc cấu hình ngày lễ: {}", err.message),
+        )
+    })?;
+    Ok(config
+        .holidays
+        .into_iter()
+        .map(|holiday| (holiday.date, holiday.name))
+        .collect())
+}
 
 /// Export the Excel report for the current timelog session.
 #[tauri::command]
@@ -26,6 +47,7 @@ pub fn export_excel_report(
         _ => resolve_default_template_path(&app),
     };
     let mappings = load_mappings_for_app(&app)?;
+    let holiday_names = load_holiday_names(&app)?;
     let summaries = {
         let session = state.session.lock().map_err(|_| {
             AppError::new(
@@ -35,7 +57,13 @@ pub fn export_excel_report(
         })?;
         session.snapshot().summaries
     };
-    export_report(&config, &summaries, &mappings, &template_path)
+    export_report_with_holiday_names(
+        &config,
+        &summaries,
+        &mappings,
+        &template_path,
+        &holiday_names,
+    )
 }
 
 /// Open an exported report with the operating system's default application.
