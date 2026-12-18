@@ -1,5 +1,4 @@
 import {
-  fireEvent,
   render,
   screen,
   waitFor,
@@ -10,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UI_MESSAGES } from '@/constants/ui';
 import { SETTINGS_MESSAGES } from '@/constants/settings';
 import type { Holiday } from '@/models/generated/bindings';
+import { expectPickedDate, pickDate } from '../helpers/date-picker';
 
 const mocks = vi.hoisted(() => ({
   ipc: {
@@ -119,7 +119,7 @@ describe('Settings holidays flow integration', () => {
     expect(
       await screen.findByRole('heading', { name: SETTINGS_MESSAGES.pageTitle }),
     ).toBeInTheDocument();
-    expect(await screen.findByDisplayValue('2026-11-03')).toBeInTheDocument();
+    expect(await screen.findByText('03/11/2026')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Ngày lễ')).toBeInTheDocument();
 
     // Edit the existing row inline.
@@ -129,10 +129,8 @@ describe('Settings holidays flow integration', () => {
 
     // Add another holiday row inline.
     await addHolidayRow(2);
-    fireEvent.change(dateInputs()[1], { target: { value: '2026-12-16' } });
-    await waitFor(() =>
-      expect(screen.getAllByDisplayValue('2026-12-16')).toHaveLength(1),
-    );
+    await pickDate(dateInputs()[1], '2026-12-16');
+    await expectPickedDate(dateInputs()[1], '2026-12-16');
     await userEvent.type(nameInputs()[1], 'Thành lập');
     await waitFor(() =>
       expect(screen.getByDisplayValue('Thành lập')).toBeInTheDocument(),
@@ -148,7 +146,7 @@ describe('Settings holidays flow integration', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     await confirmDialogWithMatchingLabel();
     await waitFor(() => expect(dateInputs()).toHaveLength(1));
-    expect(screen.queryByDisplayValue('2026-11-03')).not.toBeInTheDocument();
+    expect(screen.queryByText('03/11/2026')).not.toBeInTheDocument();
 
     await userEvent.click(
       screen.getByRole('button', { name: UI_MESSAGES.saveHolidays }),
@@ -159,36 +157,37 @@ describe('Settings holidays flow integration', () => {
     expect(await screen.findByDisplayValue('Thành lập mới')).toBeInTheDocument();
   });
 
-  it('validates strict date, required name and duplicate date inline without calling save', async () => {
+  it('validates required name and duplicate date inline without calling save', async () => {
     render(<App />);
     await screen.findByText(SETTINGS_MESSAGES.holidaysEmptyTitle);
 
     await addHolidayRow(1);
-    fireEvent.change(dateInputs()[0], { target: { value: '2026-02-30' } });
-    await userEvent.type(nameInputs()[0], 'Sai ngày');
+    await pickDate(dateInputs()[0], '2026-11-03');
+    await userEvent.type(nameInputs()[0], 'Hợp lệ');
 
     await addHolidayRow(2);
-    fireEvent.change(dateInputs()[1], { target: { value: '2026-11-03' } });
+    await pickDate(dateInputs()[1], '2026-11-03');
     // Leave the second row's name empty.
 
     await addHolidayRow(3);
-    fireEvent.change(dateInputs()[2], { target: { value: '2026-11-04' } });
-    await userEvent.type(nameInputs()[2], 'Hợp lệ');
+    await pickDate(dateInputs()[2], '2026-11-04');
+    await userEvent.type(nameInputs()[2], 'Trùng ngày');
 
     await addHolidayRow(4);
-    fireEvent.change(dateInputs()[3], { target: { value: '2026-11-04' } });
-    await userEvent.type(nameInputs()[3], 'Trùng ngày');
+    await pickDate(dateInputs()[3], '2026-11-04');
+    await userEvent.type(nameInputs()[3], 'Trùng ngày 2');
 
     await userEvent.click(
       screen.getByRole('button', { name: UI_MESSAGES.saveHolidays }),
     );
 
     await waitFor(() => expect(mocks.ipc.saveHolidays).not.toHaveBeenCalled());
-    expect(dateInputs()[0]).toHaveAttribute('aria-invalid', 'true');
+    expect(dateInputs()[0]).not.toHaveAttribute('aria-invalid', 'true');
+    expect(dateInputs()[1]).toHaveAttribute('aria-invalid', 'true');
     expect(dateInputs()[3]).toHaveAttribute('aria-invalid', 'true');
     expect(nameInputs()[1]).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
-    expect(screen.getByDisplayValue('Sai ngày')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Hợp lệ')).toBeInTheDocument();
   });
 
   it('exports and imports CSV using dialogs and replaces the list on valid import', async () => {
@@ -233,7 +232,7 @@ describe('Settings holidays flow integration', () => {
       ),
     );
     expect(await screen.findByDisplayValue('Lễ nhập')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('2026-12-16')).toBeInTheDocument();
+    expect(screen.getByText('16/12/2026')).toBeInTheDocument();
     expect(screen.queryByDisplayValue('文化の日')).not.toBeInTheDocument();
   });
 
@@ -266,7 +265,7 @@ describe('Settings holidays flow integration', () => {
       await screen.findByText('Dòng 2, cột date: Ngày không hợp lệ.'),
     ).toBeInTheDocument();
     expect(screen.getByDisplayValue('文化の日')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('2026-11-03')).toBeInTheDocument();
+    expect(screen.getByText('03/11/2026')).toBeInTheDocument();
   });
 
   it('keeps unsaved working lists for both tabs when switching between Settings tabs', async () => {

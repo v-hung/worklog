@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UI_MESSAGES } from '@/constants/ui';
@@ -48,6 +48,7 @@ vi.mock('@tauri-apps/api/event', () => ({
   listen: mocks.listen,
 }));
 
+import { expectPickedDate, pickDate } from '../helpers/date-picker';
 import App from '@/App';
 
 const emptyView = { files: [], warnings: [], summaries: [] };
@@ -113,12 +114,10 @@ function dateInputs(): { start: HTMLElement; end: HTMLElement } {
 
 async function setDateRange(start: string, end: string) {
   const inputs = dateInputs();
-  fireEvent.change(inputs.start, { target: { value: start } });
-  fireEvent.change(inputs.end, { target: { value: end } });
-  await waitFor(() => {
-    expect(inputs.start).toHaveValue(start);
-    expect(inputs.end).toHaveValue(end);
-  });
+  await pickDate(inputs.start, start);
+  await pickDate(inputs.end, end);
+  await expectPickedDate(inputs.start, start);
+  await expectPickedDate(inputs.end, end);
 }
 
 describe('routing flow integration (002 Settings routes)', () => {
@@ -391,8 +390,8 @@ describe('routing flow integration (002 Settings routes)', () => {
       screen.getByText('Giá trị giờ trong dòng không hợp lệ.'),
     ).toBeInTheDocument();
     const inputs = dateInputs();
-    expect(inputs.start).toHaveValue('2026-12-14');
-    expect(inputs.end).toHaveValue('2026-12-18');
+    expect(inputs.start).toHaveTextContent('14/12/2026');
+    expect(inputs.end).toHaveTextContent('18/12/2026');
     const selectedTab = screen.getByRole('tab', {
       name: /Nguyễn Thị B/,
     });

@@ -56,6 +56,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::config_commands::save_holiday_config,
             commands::config_commands::preview_report_calendar,
             commands::export_commands::export_excel_report,
+            commands::export_commands::open_exported_file,
             commands::holiday_commands::list_holidays,
             commands::holiday_commands::save_holidays,
             commands::holiday_commands::add_holiday,
@@ -109,6 +110,18 @@ pub fn export_typescript_bindings(path: impl AsRef<Path>) -> Result<(), String> 
         .map_err(|err| err.to_string())
 }
 
+/// Bundled seed directory, with the source tree as a dev fallback.
+fn resolve_seed_dir(app: &tauri::AppHandle) -> PathBuf {
+    use tauri::Manager;
+    if let Ok(resource_dir) = app.path().resource_dir() {
+        let candidate = resource_dir.join(services::config_seed::SEED_RESOURCE_DIR);
+        if candidate.is_dir() {
+            return candidate;
+        }
+    }
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(services::config_seed::SEED_RESOURCE_DIR)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = specta_builder();
@@ -124,6 +137,10 @@ pub fn run() {
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app)?;
+            let config_dir = commands::app_config_dir(app.handle())?;
+            let seed_dir = resolve_seed_dir(app.handle());
+            services::config_seed::seed_missing_configs(&config_dir, &seed_dir)
+                .map_err(|err| err.message)?;
             Ok(())
         })
         .run(tauri::generate_context!())

@@ -3,6 +3,7 @@
 pub mod aggregator;
 pub mod atomic_file;
 pub mod calendar;
+pub mod config_seed;
 pub mod csv_parser;
 pub mod employee_resolver;
 pub mod employee_store;

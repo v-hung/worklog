@@ -43,6 +43,7 @@ vi.mock('@tauri-apps/api/event', () => ({
   listen: mocks.listen,
 }));
 
+import { pickDate } from '../helpers/date-picker';
 import { TimelogSessionProvider } from '@/context/TimelogSessionContext';
 import TimelogPage from '@/pages/TimelogPage';
 
@@ -261,8 +262,8 @@ describe('Timelog flow integration', () => {
       await screen.findByRole('button', { name: /chọn.*csv/i }),
     ).toBeInTheDocument();
     const inputs = getDateInputs();
-    expect(inputs.start).toHaveAttribute('type', 'date');
-    expect(inputs.end).toHaveAttribute('type', 'date');
+    expect(inputs.start).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(inputs.end).toHaveAttribute('aria-haspopup', 'dialog');
     expect(getExportButton()).toBeInTheDocument();
     expect(getExportButton()).toBeDisabled();
 
@@ -531,23 +532,8 @@ describe('Timelog flow integration', () => {
     await screen.findByRole('tab', { name: /Trần Văn A/ });
     const { start, end } = getDateInputs();
 
-    fireEvent.change(start, { target: { value: '' } });
-    await waitFor(() => {
-      expect(start).toHaveAttribute('aria-invalid', 'true');
-    });
-    const startDescribedBy = start.getAttribute('aria-describedby');
-    expect(startDescribedBy).toBeTruthy();
-    for (const id of startDescribedBy!.split(/\s+/)) {
-      expect(document.getElementById(id)?.textContent?.trim().length).toBeGreaterThan(0);
-    }
-    if (!(getExportButton() as HTMLButtonElement).disabled) {
-      await userEvent.click(getExportButton());
-    }
-    expect(mocks.ipc.previewReportCalendar).not.toHaveBeenCalled();
-    expect(mocks.ipc.exportExcelReport).not.toHaveBeenCalled();
-
-    fireEvent.change(start, { target: { value: '2026-12-20' } });
-    fireEvent.change(end, { target: { value: '2026-12-14' } });
+    await pickDate(start, '2026-12-20');
+    await pickDate(end, '2026-12-14');
     await waitFor(() => {
       const rangeError = screen
         .getAllByRole('alert')
@@ -560,15 +546,8 @@ describe('Timelog flow integration', () => {
     expect(mocks.ipc.previewReportCalendar).not.toHaveBeenCalled();
     expect(mocks.ipc.exportExcelReport).not.toHaveBeenCalled();
 
-    // A nonexistent calendar date cannot be accepted by the date input.
-    fireEvent.change(start, { target: { value: '2026-02-30' } });
-    expect(start).toHaveValue('');
-    await waitFor(() => {
-      expect(start).toHaveAttribute('aria-invalid', 'true');
-    });
-
-    fireEvent.change(start, { target: { value: '2026-12-14' } });
-    fireEvent.change(end, { target: { value: '2026-12-18' } });
+    await pickDate(end, '2026-12-18');
+    await pickDate(start, '2026-12-14');
     await waitFor(() => {
       expect(start).not.toHaveAttribute('aria-invalid', 'true');
       expect(end).not.toHaveAttribute('aria-invalid', 'true');

@@ -1,0 +1,18 @@
+[
+  { "shortName": "AnhQTV", "fullName": "Quach Thi Van Anh", "role": "Tester" },
+  { "shortName": "NgocQT", "fullName": "Quan Thi Ngoc", "role": "Tester" },
+  { "shortName": "BinhLT", "fullName": "Thanh Bình Lê", "role": "PM" },
+  {
+    "shortName": "GiangBTH",
+    "fullName": "Bach Thi Huong Giang",
+    "role": "Tester"
+  },
+  { "shortName": "QuanNA", "fullName": "Nguyen Anh Quan", "role": "SE" },
+  { "shortName": "DucVM", "fullName": "Vuong Duc", "role": "SE" },
+  { "shortName": "HungNV", "fullName": "Nguyen Viet Hung", "role": "SE" },
+  { "shortName": "ThaiNM", "fullName": "Nguyen Minh Thai", "role": "SE" },
+  { "shortName": "GiangNX", "fullName": "Nguyen Xuan Giang", "role": "BrSE" },
+  { "shortName": "LongTV", "fullName": "Tran Van Long", "role": "Leader" },
+  { "shortName": "PhucNM", "fullName": "Nguyen Manh Phuc", "role": "Leader" },
+  { "shortName": "QuangTM", "fullName": "Tran Minh Quang", "role": "Leader" }
+]

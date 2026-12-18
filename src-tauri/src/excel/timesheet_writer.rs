@@ -118,7 +118,7 @@ pub fn write_timesheet(
                 &mut sheet,
                 TIMESHEET_COL_NO_INDEX,
                 row,
-                (index_in_week + 1) as f64,
+                (day_offset + index_in_week + 1) as f64,
             );
             if index_in_week == 0 {
                 set_text(

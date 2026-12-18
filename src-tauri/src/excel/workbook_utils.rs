@@ -1,7 +1,9 @@
 //! Safe helpers around `umya-spreadsheet` worksheets: coordinate parsing,
 //! safe merges/unmerges, style cloning and safe row operations.
 
-use umya_spreadsheet::{Style, Worksheet};
+use umya_spreadsheet::{
+    ConditionalFormatting, ConditionalFormattingRule, Formula, Style, Worksheet,
+};
 
 /// A normalized rectangular cell range (1-based inclusive bounds).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -270,6 +272,115 @@ pub fn set_text(sheet: &mut Worksheet, col: u32, row: u32, value: &str) {
 pub fn set_formula(sheet: &mut Worksheet, col: u32, row: u32, formula: &str) {
     let trimmed = formula.strip_prefix('=').unwrap_or(formula);
     sheet.cell_mut((col, row)).set_formula(trimmed.to_string());
+}
+
+/// Shift relative references to `from_row` onto `to_row` (`M9` → `M12`).
+/// Absolute references, other rows and string literals stay unchanged.
+pub fn shift_row_reference(formula: &str, from_row: u32, to_row: u32) -> String {
+    let from = from_row.to_string();
+    let to = to_row.to_string();
+    let chars: Vec<char> = formula.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let starts_token = i == 0
+            || !(chars[i - 1].is_ascii_alphanumeric() || chars[i - 1] == '$' || chars[i - 1] == '_');
+        if starts_token && chars[i].is_ascii_uppercase() {
+            let letters_end = (i..chars.len())
+                .find(|&k| !chars[k].is_ascii_uppercase())
+                .unwrap_or(chars.len());
+            let digits_end = (letters_end..chars.len())
+                .find(|&k| !chars[k].is_ascii_digit())
+                .unwrap_or(chars.len());
+            let digits: String = chars[letters_end..digits_end].iter().collect();
+            let followed_by_word = chars
+                .get(digits_end)
+                .is_some_and(|ch| ch.is_ascii_alphanumeric() || *ch == '_' || *ch == '(');
+            if digits_end > letters_end && digits == from && !followed_by_word {
+                out.extend(&chars[i..letters_end]);
+                out.push_str(&to);
+                i = digits_end;
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+/// Copy conditional-format rules from `from_row` to `to_row`, shifting relative row references.
+pub fn shifted_rules(
+    rules: &[ConditionalFormattingRule],
+    from_row: u32,
+    to_row: u32,
+) -> Vec<ConditionalFormattingRule> {
+    rules
+        .iter()
+        .map(|rule| {
+            let mut rule = rule.clone();
+            let shifted = rule
+                .formula()
+                .map(|formula| shift_row_reference(&formula.address_str(), from_row, to_row));
+            if let Some(text) = shifted {
+                let mut formula = Formula::default();
+                formula.set_string_value(text);
+                rule.set_formula(formula);
+            }
+            rule
+        })
+        .collect()
+}
+
+/// Conditional formats are attached to fixed cells, so the ones on a template row
+/// (e.g. `K9`, `I10`) are re-created for every target row. `expand` receives the
+/// column letter, the template rules and the target row, and returns the rules for it.
+pub fn copy_row_conditional_formats<F>(sheet: &mut Worksheet, template_row: u32, rows: &[u32], expand: F)
+where
+    F: Fn(&str, &[ConditionalFormattingRule], u32) -> Vec<ConditionalFormattingRule>,
+{
+    let existing = sheet.conditional_formatting_collection().to_vec();
+    let mut priority = existing
+        .iter()
+        .flat_map(|cf| cf.conditional_collection().iter())
+        .map(|rule| rule.priority())
+        .max()
+        .unwrap_or(0);
+    let suffix = template_row.to_string();
+
+    let mut kept = Vec::new();
+    let mut templates: Vec<(String, ConditionalFormatting)> = Vec::new();
+    for cf in existing {
+        let sqref = cf.sequence_of_references().get_sqref();
+        match sqref.strip_suffix(&suffix) {
+            Some(column)
+                if !column.is_empty() && column.chars().all(|ch| ch.is_ascii_uppercase()) =>
+            {
+                templates.push((column.to_string(), cf));
+            }
+            _ => kept.push(cf),
+        }
+    }
+
+    for &row in rows {
+        for (column, cf) in &templates {
+            let rules = expand(column, cf.conditional_collection(), row);
+            if rules.is_empty() {
+                continue;
+            }
+            let mut copy = ConditionalFormatting::default();
+            copy.sequence_of_references_mut()
+                .set_sqref(format!("{column}{row}"));
+            for mut rule in rules {
+                priority += 1;
+                rule.set_priority(priority);
+                copy.add_conditional_collection(rule);
+            }
+            kept.push(copy);
+        }
+    }
+
+    sheet.set_conditional_formatting_collection(kept);
 }
 
 /// Apply a solid background fill to a cell while preserving other style parts.

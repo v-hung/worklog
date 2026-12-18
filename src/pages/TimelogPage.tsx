@@ -15,6 +15,7 @@ import { UI_MESSAGES } from '@/constants/ui';
 import { useTimelogSession } from '@/context/TimelogSessionContext';
 import { useReportConfig } from '@/hooks/useReportConfig';
 import type { ExportResult, FileEntry } from '@/models/generated/bindings';
+import { openExportedFile } from '@/services/ipc';
 
 export default function TimelogPage() {
   const {
@@ -50,6 +51,7 @@ export default function TimelogPage() {
   const [pendingRemoval, setPendingRemoval] = useState<FileEntry | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [exportNotice, setExportNotice] = useState<ExportResult | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
 
   const handleExport = async () => {
     let selected: string | string[] | null;
@@ -68,7 +70,20 @@ export default function TimelogPage() {
     }
     const exported = await exportReport(selected);
     if (exported) {
+      setOpenError(null);
       setExportNotice(exported);
+    }
+  };
+
+  const handleOpenExport = async () => {
+    if (!exportNotice) {
+      return;
+    }
+    setOpenError(null);
+    try {
+      await openExportedFile(exportNotice.outputPath);
+    } catch {
+      setOpenError(UI_MESSAGES.openExportFailed);
     }
   };
 
@@ -101,6 +116,7 @@ export default function TimelogPage() {
       {exportNotice ? (
         <ExportSuccessBanner
           outputPath={exportNotice.outputPath}
+          onOpen={() => void handleOpenExport()}
           onDismiss={() => setExportNotice(null)}
         />
       ) : null}
@@ -119,6 +135,9 @@ export default function TimelogPage() {
       {error ? <ErrorBanner message={error} onDismiss={clearError} /> : null}
       {reportError ? (
         <ErrorBanner message={reportError} onDismiss={clearReportError} />
+      ) : null}
+      {openError ? (
+        <ErrorBanner message={openError} onDismiss={() => setOpenError(null)} />
       ) : null}
 
       {loading ? (

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, CalendarDays, Plus, Trash2 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { DatePicker } from '@/components/common/DatePicker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -155,17 +156,14 @@ export function InlineHolidayTable({
                       <Label htmlFor={dateId} className="sr-only">
                         {`${SETTINGS_MESSAGES.holidayDateLabel} ${SETTINGS_MESSAGES.rowNumber(index)}`}
                       </Label>
-                      <Input
+                      <DatePicker
                         id={dateId}
-                        type="date"
                         value={holiday.date}
                         placeholder={SETTINGS_MESSAGES.holidayDatePlaceholder}
                         disabled={disabled}
-                        aria-invalid={dateErrors.length > 0 ? 'true' : undefined}
+                        invalid={dateErrors.length > 0}
                         aria-describedby={errorIds(dateErrors, `${dateId}-error`)}
-                        onChange={(event) =>
-                          updateField(index, { date: event.target.value })
-                        }
+                        onChange={(date) => updateField(index, { date })}
                       />
                       <CellErrors errors={dateErrors} idPrefix={`${dateId}-error`} />
                     </TableCell>

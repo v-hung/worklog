@@ -36,3 +36,13 @@ Quy tắc đơn giản để giữ đồng bộ: **mỗi thay đổi hành vi �
 
 
 /speckit.specify Tôi cần sửa lại. khi xuất báo cáo hiển thị folder cho người dùng chọn giống download trên web về. và hiển thị thông báo đã download thành công và đường dẫn giống báo lỗi là được. và giao diện ở Chọn nhân sự để xem tổng hợp (danh sách nhân sự) đang bị lỗi do 2 button 2 bên che mất 1 phần trái phải
+
+/speckit.specify Tôi muốn sửa lại đường dẫn lưu file thay vì ở %APPDATA%\com.worklog.desktop\employee_mappings.json và %APPDATA%\com.worklog.desktop\holiday_config.json thì ngay lưu trên project. để tôi tạo 1 data mẫu bạn đầu trước, sau này khi build project ra nó sẽ có sẵn data mẫu luôn, phần mapping tôi tự nhập, nhưng phần ngày nghỉ lễ thì thêm tất cả các ngày nghỉ lễ ở việt nam có thể biết trong năm 2027 cho tôi
+
+Vậy tôi nghĩ cứ build ra app data nhưng ban đầu phải có 2 file data mẫu, để khi mở app lần đầu tiên đã có data rồi. và tôi thấy trong giao diện phần chọn datetime đang hơi xấu. cả ở trang InlineHolidayTable và DateRangeFields của timelogtoolbar, trong andesign có sẵn input chọn date và date range không (nếu phạm vi sửa không quá lớn và ảnh hưởng nhiều có thể chọn nó), ưu tiên liên quan đén date-fns
+
+Tôi cần sửa 1 chút, ở sheet 実績稼働時間 các dòng 9, khi copy các dòng mới không copy style kèm theo, 2 dòng cần copy tyle là K9 và M9 (có conditional formatting).  ở sheet 集計_Dashboard là từ dòng I10 (có màu conditional formatting). ở các sheet TimeSheet_ cột No, từ A6 chưa đánh lại STT tăng dần
+
+tôi vừa sửa lại mã màu thôi, cứ trong file template đã có sẵn màu rồi (màu theo giá trị,  conditional formatting).ở sheet 実績稼働時間 các dòng 9, khi copy các dòng mới không copy style kèm theo, 2 dòng cần copy tyle là K9 và M9 (có conditional formatting).  ở sheet 集計_Dashboard là từ dòng I10 (có màu conditional formatting). ở các sheet TimeSheet_ cột No, từ A6 chưa đánh lại STT tăng dần
+
+

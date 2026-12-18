@@ -11,7 +11,8 @@ use crate::constants::excel_layout::summary::summary_total_row;
 use crate::constants::sheets::SHEET_DASHBOARD;
 use crate::error::{AppError, AppErrorCode};
 use crate::excel::workbook_utils::{
-    clear_rows_from, col_index_from_letter, set_formula,
+    clear_rows_from, col_index_from_letter, copy_row_conditional_formats, set_formula,
+    shifted_rules,
 };
 
 fn capture_row_styles(sheet: &Worksheet, row: u32) -> (Vec<Style>, Option<f64>, Option<bool>) {
@@ -100,6 +101,16 @@ pub fn write_dashboard(workbook: &mut Workbook, employee_count: u32) -> Result<(
             set_formula(sheet, col, dashboard_row, &formula);
         }
     }
+
+    let member_rows: Vec<u32> = (0..employee_count)
+        .map(|index| DASHBOARD_FIRST_MEMBER_ROW + index)
+        .collect();
+    copy_row_conditional_formats(
+        sheet,
+        DASHBOARD_TEMPLATE_MEMBER_STYLE_ROW,
+        &member_rows,
+        |_, rules, row| shifted_rules(rules, DASHBOARD_TEMPLATE_MEMBER_STYLE_ROW, row),
+    );
 
     Ok(())
 }

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,6 +20,7 @@ import { CsvTransferButtons } from '@/components/settings/CsvTransferButtons';
 import { InlineHolidayTable } from '@/components/settings/InlineHolidayTable';
 import { InlineMappingTable } from '@/components/settings/InlineMappingTable';
 import { SettingsSidebar } from '@/components/settings/SettingsSidebar';
+import { pickDate } from '../../helpers/date-picker';
 
 const mappings: EmployeeMapping[] = [
   { shortName: 'HungNV', fullName: 'Nguyen Viet Hung', role: 'SE' },
@@ -196,7 +197,7 @@ describe('settings components', () => {
     const nameInputs = screen.getAllByLabelText(
       new RegExp(SETTINGS_MESSAGES.holidayNameLabel),
     );
-    fireEvent.change(dateInputs[0], { target: { value: '2026-12-16' } });
+    await pickDate(dateInputs[0], '2026-12-16');
     expect(onUpdate).toHaveBeenLastCalledWith(0, {
       date: '2026-12-16',
       name: '文化の日',

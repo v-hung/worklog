@@ -24,4 +24,13 @@ describe('ExportSuccessBanner (export notification at top of Timelog)', () => {
 
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
+
+  it('calls onOpen when the saved path is clicked', () => {
+    const onOpen = vi.fn();
+    render(<ExportSuccessBanner outputPath={outputPath} onOpen={onOpen} />);
+
+    fireEvent.click(screen.getByTestId('export-success-path'));
+
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
 });

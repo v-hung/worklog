@@ -1,5 +1,4 @@
 import {
-  fireEvent,
   render,
   screen,
   waitFor,
@@ -48,6 +47,7 @@ vi.mock('@tauri-apps/api/event', () => ({
   listen: mocks.listen,
 }));
 
+import { expectPickedDate, pickDate } from '../helpers/date-picker';
 import App from '@/App';
 
 const fileEntry: FileEntry = {
@@ -162,12 +162,10 @@ function getDateInputs(): { start: HTMLElement; end: HTMLElement } {
 
 async function setDateRange(start: string, end: string) {
   const inputs = getDateInputs();
-  fireEvent.change(inputs.start, { target: { value: start } });
-  fireEvent.change(inputs.end, { target: { value: end } });
-  await waitFor(() => {
-    expect(inputs.start).toHaveValue(start);
-    expect(inputs.end).toHaveValue(end);
-  });
+  await pickDate(inputs.start, start);
+  await pickDate(inputs.end, end);
+  await expectPickedDate(inputs.start, start);
+  await expectPickedDate(inputs.end, end);
 }
 
 describe('export flow integration on /timelog', () => {
@@ -276,8 +274,8 @@ describe('export flow integration on /timelog', () => {
         screen.getByText('Giá trị giờ trong dòng không hợp lệ.'),
       ).toBeInTheDocument();
       const inputs = getDateInputs();
-      expect(inputs.start).toHaveValue('2026-12-14');
-      expect(inputs.end).toHaveValue('2026-12-18');
+      expect(inputs.start).toHaveTextContent('14/12/2026');
+      expect(inputs.end).toHaveTextContent('18/12/2026');
       expect(screen.getByRole('tab', { name: /Trần Văn A/ })).toHaveAttribute(
         'aria-selected',
         'true',

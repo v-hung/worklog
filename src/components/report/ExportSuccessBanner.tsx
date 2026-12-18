@@ -6,11 +6,13 @@ import { UI_MESSAGES } from '@/constants/ui';
 export interface ExportSuccessBannerProps {
   outputPath: string;
   onDismiss?: () => void;
+  onOpen?: () => void;
 }
 
 export function ExportSuccessBanner({
   outputPath,
   onDismiss,
+  onOpen,
 }: ExportSuccessBannerProps) {
   return (
     <Alert className="grid-cols-[1fr_auto] border-success-foreground/30 bg-success text-success-foreground">
@@ -20,9 +22,21 @@ export function ExportSuccessBanner({
           <AlertTitle>{UI_MESSAGES.exportSuccessTitle}</AlertTitle>
           <AlertDescription className="text-success-foreground">
             <p>{UI_MESSAGES.exportSuccessMessage}</p>
-            <p className="break-all font-mono text-xs" data-testid="export-success-path">
-              {outputPath}
-            </p>
+            {onOpen ? (
+              <button
+                type="button"
+                onClick={onOpen}
+                title={UI_MESSAGES.openExportedFile}
+                className="cursor-pointer break-all text-left font-mono text-xs underline underline-offset-2 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2"
+                data-testid="export-success-path"
+              >
+                {outputPath}
+              </button>
+            ) : (
+              <p className="break-all font-mono text-xs" data-testid="export-success-path">
+                {outputPath}
+              </p>
+            )}
           </AlertDescription>
         </div>
       </div>

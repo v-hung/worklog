@@ -1,6 +1,8 @@
 //! Write the `実績稼働時間` summary sheet.
 
-use umya_spreadsheet::{Style, Workbook, Worksheet};
+use umya_spreadsheet::{
+    ConditionalFormatValues, ConditionalFormattingRule, Formula, Style, Workbook, Worksheet,
+};
 
 use crate::constants::excel_layout::formulas::{
     summary_d_formula, summary_e_formula, summary_f_formula, summary_g_formula,
@@ -12,11 +14,14 @@ use crate::constants::excel_layout::summary::*;
 use crate::constants::sheets::SHEET_SUMMARY;
 use crate::error::{AppError, AppErrorCode};
 use crate::excel::workbook_utils::{
-    clear_rows_from, col_index_from_letter, parse_cell_coord, safe_merge, set_formula,
-    set_number, set_text,
+    clear_rows_from, col_index_from_letter, copy_row_conditional_formats, parse_cell_coord,
+    safe_merge, set_formula, set_number, set_text, shifted_rules,
 };
 use crate::models::report::{EmployeePeriodSummary, MonthlyReportConfig, ReportCalendar};
 use crate::services::calendar::{format_period_label, format_team_size};
+
+const STATUS_THRESHOLD_CELL: &str = "$M$5";
+const STATUS_BAND_UPPER_LIMIT: &str = "0.85";
 
 fn capture_row_styles(sheet: &Worksheet, row: u32) -> (Vec<Style>, Option<f64>, Option<bool>) {
     let styles = (1..=13)
@@ -61,6 +66,29 @@ fn set_cell_formula_by_coord(sheet: &mut Worksheet, coord: &str, formula: &str) 
     })?;
     set_formula(sheet, col, row, formula);
     Ok(())
+}
+
+/// Status colours for one employee row. The template's `between` rule loses its
+/// lower bound when umya round-trips it, so column K is rewritten as the
+/// equivalent expression rule with the same colour.
+fn status_rules(column: &str, rules: &[ConditionalFormattingRule], row: u32) -> Vec<ConditionalFormattingRule> {
+    match (column, rules) {
+        ("K", [below, band, above]) => {
+            let mut band_rule = ConditionalFormattingRule::default();
+            band_rule.set_type(ConditionalFormatValues::Expression);
+            let mut formula = Formula::default();
+            formula.set_string_value(format!(
+                "AND(K{row}>={STATUS_THRESHOLD_CELL},K{row}<={STATUS_BAND_UPPER_LIMIT})"
+            ));
+            band_rule.set_formula(formula);
+            band_rule.set_stop_if_true(band.stop_if_true());
+            if let Some(style) = band.style() {
+                band_rule.set_style(style.clone());
+            }
+            vec![below.clone(), band_rule, above.clone()]
+        }
+        _ => shifted_rules(rules, SUMMARY_TEMPLATE_EMPLOYEE_ROW, row),
+    }
 }
 
 /// Write the summary sheet metadata, employee rows, formulas and total row.
@@ -153,6 +181,16 @@ pub fn write_summary(
         }
     }
 
+    let employee_rows: Vec<u32> = (0..employees.len() as u32)
+        .map(|index| SUMMARY_FIRST_EMPLOYEE_ROW + index)
+        .collect();
+    copy_row_conditional_formats(
+        sheet,
+        SUMMARY_TEMPLATE_EMPLOYEE_ROW,
+        &employee_rows,
+        status_rules,
+    );
+
     let total_row = summary_total_row(employees.len() as u32);
     apply_row_styles(sheet, total_row, &total_styles, total_height, total_custom_height);
 
@@ -196,6 +234,7 @@ mod tests {
     use super::*;
     use crate::constants::excel_layout::formulas::summary_d_formula;
     use crate::constants::sheets::SHEET_SUMMARY;
+    use crate::excel::workbook_utils::shift_row_reference;
     use crate::models::employee::EmployeeMapping;
     use crate::models::report::{ReportCalendar, ReportDay, ReportWeek};
     use crate::models::timelog::CategoryTotals;
@@ -265,6 +304,17 @@ mod tests {
             .cell_mut(SUMMARY_DAILY_BASE_CELL)
             .set_value_number(8.0);
         workbook
+    }
+
+    #[test]
+    fn shift_row_reference_moves_only_relative_row_of_template_cell() {
+        assert_eq!(
+            shift_row_reference(r#"ISNUMBER(SEARCH("要警戒",M9))"#, 9, 12),
+            r#"ISNUMBER(SEARCH("要警戒",M12))"#
+        );
+        assert_eq!(shift_row_reference("K9<$M$5", 9, 12), "K12<$M$5");
+        assert_eq!(shift_row_reference("M90+M9", 9, 12), "M90+M12");
+        assert_eq!(shift_row_reference("0.85", 9, 12), "0.85");
     }
 
     #[test]

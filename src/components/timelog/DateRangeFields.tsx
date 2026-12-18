@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { AlertCircle, CalendarDays } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import { DatePicker } from '@/components/common/DatePicker';
 import { Label } from '@/components/ui/label';
 import { TIMELOG_MESSAGES } from '@/constants/timelog';
 import { cn } from '@/lib/utils';
@@ -114,16 +114,15 @@ export function DateRangeFields({
           <CalendarDays className="size-3.5" aria-hidden="true" />
           {TIMELOG_MESSAGES.dateStartLabel}
         </Label>
-        <Input
+        <DatePicker
           id={startId}
-          type="date"
           value={dateRange.start}
           disabled={disabled}
-          aria-invalid={startInvalid ? 'true' : undefined}
+          invalid={startInvalid}
           aria-describedby={startDescribedBy || undefined}
-          onChange={(event) => {
+          onChange={(start) => {
             setTouched((current) => ({ ...current, start: true }));
-            onChange({ ...dateRange, start: event.target.value });
+            onChange({ ...dateRange, start });
           }}
         />
         {showStartError ? (
@@ -143,16 +142,15 @@ export function DateRangeFields({
           <CalendarDays className="size-3.5" aria-hidden="true" />
           {TIMELOG_MESSAGES.dateEndLabel}
         </Label>
-        <Input
+        <DatePicker
           id={endId}
-          type="date"
           value={dateRange.end}
           disabled={disabled}
-          aria-invalid={endInvalid ? 'true' : undefined}
+          invalid={endInvalid}
           aria-describedby={endDescribedBy || undefined}
-          onChange={(event) => {
+          onChange={(end) => {
             setTouched((current) => ({ ...current, end: true }));
-            onChange({ ...dateRange, end: event.target.value });
+            onChange({ ...dateRange, end });
           }}
         />
         {showEndError ? (

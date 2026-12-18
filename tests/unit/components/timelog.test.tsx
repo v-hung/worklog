@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UI_MESSAGES } from '@/constants/ui';
+import { pickDate } from '../../helpers/date-picker';
 import type {
   DailyUserSummary,
   FileEntry,
@@ -219,8 +220,8 @@ describe('Timelog components', () => {
 
     const exportButton = getExportButton();
     expect(exportButton).toBeDisabled();
-    expect(getDateInputs().start).toHaveAttribute('type', 'date');
-    expect(getDateInputs().end).toHaveAttribute('type', 'date');
+    expect(getDateInputs().start).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(getDateInputs().end).toHaveAttribute('aria-haspopup', 'dialog');
     expect(
       screen.getByRole('button', { name: /chọn.*csv/i }),
     ).toBeInTheDocument();
@@ -239,59 +240,34 @@ describe('Timelog components', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('DateRangeFields validates empty, reversed and nonexistent dates with aria-invalid, aria-describedby and role=alert', async () => {
+  it('DateRangeFields rejects a reversed range with aria-invalid, aria-describedby and role=alert and blocks Export', async () => {
     await renderTimelogPage(viewWithTwoUsers);
     await screen.findByRole('tab', { name: /Trần Văn A/ });
     const { start, end } = getDateInputs();
 
-    fireEvent.change(start, { target: { value: '' } });
+    await pickDate(start, '2026-12-20');
+    await pickDate(end, '2026-12-14');
     await waitFor(() => {
       expect(start).toHaveAttribute('aria-invalid', 'true');
+      expect(end).toHaveAttribute('aria-invalid', 'true');
     });
-    const startErrorIds = start.getAttribute('aria-describedby');
-    expect(startErrorIds).toBeTruthy();
-    const startErrors = startErrorIds!
+    const rangeErrorIds = end.getAttribute('aria-describedby');
+    expect(rangeErrorIds).toBeTruthy();
+    const rangeErrors = rangeErrorIds!
       .split(/\s+/)
       .map((id) => document.getElementById(id))
       .filter((element): element is HTMLElement => element !== null);
-    expect(startErrors.length).toBeGreaterThan(0);
+    expect(rangeErrors.length).toBeGreaterThan(0);
     expect(
-      startErrors.some((element) => /ngày|từ ngày/i.test(element.textContent ?? '')),
+      rangeErrors.some((element) => /ngày bắt đầu|ngày kết thúc|khoảng ngày/i.test(element.textContent ?? '')),
     ).toBe(true);
     if (!(getExportButton() as HTMLButtonElement).disabled) {
       await userEvent.click(getExportButton());
     }
     expect(mocks.ipc.exportExcelReport).not.toHaveBeenCalled();
 
-    fireEvent.change(start, { target: { value: '2026-12-20' } });
-    fireEvent.change(end, { target: { value: '2026-12-14' } });
-    await waitFor(() => {
-      const alerts = screen.getAllByRole('alert');
-      expect(
-        alerts.some((element) =>
-          /ngày bắt đầu|ngày kết thúc|khoảng ngày/i.test(
-            element.textContent ?? '',
-          ),
-        ),
-      ).toBe(true);
-      expect(
-        start.getAttribute('aria-invalid') === 'true' ||
-          end.getAttribute('aria-invalid') === 'true',
-      ).toBe(true);
-    });
-    if (!(getExportButton() as HTMLButtonElement).disabled) {
-      await userEvent.click(getExportButton());
-    }
-    expect(mocks.ipc.exportExcelReport).not.toHaveBeenCalled();
-
-    fireEvent.change(start, { target: { value: '2026-02-30' } });
-    expect(start).toHaveValue('');
-    await waitFor(() => {
-      expect(start).toHaveAttribute('aria-invalid', 'true');
-    });
-
-    fireEvent.change(start, { target: { value: '2026-12-14' } });
-    fireEvent.change(end, { target: { value: '2026-12-18' } });
+    await pickDate(end, '2026-12-18');
+    await pickDate(start, '2026-12-14');
     await waitFor(() => {
       expect(start).not.toHaveAttribute('aria-invalid', 'true');
       expect(end).not.toHaveAttribute('aria-invalid', 'true');

@@ -27,7 +27,7 @@ export const SETTINGS_MESSAGES = {
   holidaysTableLabel: 'Bảng ngày nghỉ lễ',
   holidayDateLabel: 'Ngày lễ',
   holidayNameLabel: 'Tên ngày lễ',
-  holidayDatePlaceholder: 'YYYY-MM-DD',
+  holidayDatePlaceholder: 'Chọn ngày',
   holidayNamePlaceholder: 'Ví dụ: Tết Dương lịch',
   deleteMappingTitle: 'Xóa dòng mapping',
   deleteHolidayTitle: 'Xóa ngày lễ',

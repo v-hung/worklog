@@ -120,3 +120,7 @@ export function exportExcelReport(
 ): Promise<ExportResult> {
   return invoke<ExportResult>('export_excel_report', { config });
 }
+
+export function openExportedFile(path: string): Promise<void> {
+  return invoke<void>('open_exported_file', { path });
+}

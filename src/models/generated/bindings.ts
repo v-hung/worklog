@@ -34,6 +34,8 @@ export const commands = {
 	previewReportCalendar: (config: MonthlyReportConfig_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ReportCalendar>("preview_report_calendar", { config }, options),
 	/** Export the Excel report for the current timelog session. */
 	exportExcelReport: (config: MonthlyReportConfig_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ExportResult_Serialize>("export_excel_report", { config }, options),
+	/** Open an exported report with the operating system's default application. */
+	openExportedFile: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_exported_file", { path }, options),
 	/** Read the normalized v2 holiday configuration. */
 	listHolidays: (options?: InvokeOptions) => __TAURI_INVOKE<HolidayConfig>("list_holidays", undefined, options),
 	/** Validate and persist the whole holiday configuration atomically. */

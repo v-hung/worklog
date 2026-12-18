@@ -33,7 +33,9 @@
       "icons/icon.ico"
     ],
     "resources": [
-      "resources/templates/実績稼働時間管理表_製造第二課.xlsx"
+      "resources/templates/実績稼働時間管理表_製造第二課.xlsx",
+      "resources/seed/employee_mappings.json",
+      "resources/seed/holiday_config.json"
     ]
   }
 }
